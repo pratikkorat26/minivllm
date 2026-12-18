@@ -8,7 +8,9 @@ Laptop, 8 GB, SM89**.
 
 See the dated [project status](docs/status.md) for completed work, validation,
 and key architectural decisions, and the [optimization report](OPTIMIZATION_REPORT.md)
-for the latest LFM3-1.7B latency, throughput, memory, and parity-gate results.
+for LFM3-1.7B latency, throughput, memory, and parity-gate results.
+See the [attention measurements](benchmarks/README.md) and
+[execution boundaries](docs/architecture.md#execution-boundaries) for the current design.
 The earlier [execution-overlap report](benchmarks/overlap_optimization/README.md)
 records compiled overlap results and GPU power telemetry.
 
@@ -27,8 +29,8 @@ records compiled overlap results and GPU power telemetry.
 - LFM3 short-convolution layers with per-request conv state, mixed with full and
   sliding-window attention layers.
 - Last-position output projection; intermediate chunks skip the output head.
-- Weight-only **int8** mixed-precision quantization (`group_size=32`, FP32 scales, Triton `W8A16` GEMV, skipping `gate_proj` and tied `out_head` in BF16 for near-BF16 quality), **fp8** (`torch._scaled_mm` on SM89+ CUDA), and experimental **int4 NF4** via bitsandbytes.
-- Fused Triton `RMSNorm`, `SwiGLU`, and single-step `ShortConv` decode kernels (`lfm3/kernels.py`), plus opt-in lossless n-gram speculative decoding (`EngineConfig.enable_speculative_decoding`).
+- Optional **fp8** (`torch._scaled_mm` on SM89+ CUDA), and experimental **int4 NF4** via bitsandbytes.
+- Fused Triton `RMSNorm`, `SwiGLU`, and single-step `ShortConv` decode kernels (`lfm3/kernels.py`), plus opt-in n-gram speculative decoding (`EngineConfig.enable_speculative_decoding`).
 - Pre-uploaded prompt tensors for zero-copy prefill chunking, GPU boolean
   repetition-penalty masks, and top-k-first nucleus sampling.
 - One model worker, async JSON/SSE, bounded stream buffers, disconnect handling,
@@ -39,20 +41,67 @@ records compiled overlap results and GPU power telemetry.
 - Optional exact greedy decode chunks reduce host synchronization. The default
   is one step per round; larger chunks trade streaming cadence for throughput.
 - TTFT/TPOT, scheduler/KV metrics, saved GPU measurements, independent reference tests,
-  and a 225-test parity & regression gate.
+  and real-checkpoint parity and load tests.
 
 **Triton paged decode attention is enabled by default for long contexts.**
 `LFM3_FUSED_PAGED_ATTENTION` defaults to `1` and dispatches direct-page Triton
 decode when `max_seq_len >= 1024`. Set `LFM3_FUSED_PAGED_ATTENTION=0` to force
 dense-gather PyTorch SDPA. Prefill, CPU, and shorter decode shapes use SDPA.
-Batched ragged prefill, preemption, speculative decoding and multi-GPU execution
+Batched ragged prefill, preemption and multi-GPU execution
 are outside this version.
 
-**Prefix caching is disabled for LFM3.** LFM3's short-convolution layers keep
-recurrent state outside the paged KV cache. Reusing KV pages without a matching
-conv-state snapshot would silently corrupt results, so the executor raises an
-error if prefix caching is enabled for this model. The storage/prefix-cache
-primitives remain in the engine and are covered by fake-runtime tests.
+**Single-request CUDA Graphs** reduce launch overhead for ordinary BF16
+generation. They run one complete model forward per token. Sampling stays
+outside the graph, so the same path works for greedy and sampled requests.
+Try it with the CLI or server.
+
+```bash
+python main.py --enable-decode-graph --prompt "Explain why the sky is blue."
+python -m adapters.openai.run --enable-decode-graph
+```
+
+Graph capture costs time on a new context size. This option works best for
+longer responses and a resident model. CPU, quantized, batched, and compiled
+execution retain their existing paths. See the [execution benchmark](benchmarks/decode_graph/README.md).
+
+**Packed BF16** speeds up single-token CUDA decode by reading fewer weight
+bytes per projection. On an RTX 4070 Laptop GPU with CUDA Graphs, median
+decode rose from 61.52 to 79.86 tokens/s. This opt-in mode requires Triton,
+unquantized weights and disabled torch.compile. Allow 2.42 GiB extra VRAM
+for the packed copy. Prefill and batches still use the original weights.
+
+```bash
+python main.py --packed-bf16 --enable-decode-graph --prompt "Explain how a CPU works."
+python -m adapters.openai.run --packed-bf16 --enable-decode-graph
+```
+
+The server also accepts `LFM3_API_PACKED_BF16=1`. See the
+[measurements and tradeoffs](benchmarks/packed_bf16/README.md).
+
+**Single-request speculative decoding** works best when the answer repeats
+patterns, such as rows of JSON. Try it with a fresh prompt using
+
+```bash
+python main.py --temperature 0 --repetition-penalty 1 --enable-speculative-decoding \
+  --prompt 'Return a JSON array of 10 users with consecutive IDs and role "reader".'
+```
+
+For the API, start the server with `--enable-speculative-decoding` and send
+`"temperature": 0` and `"repetition_penalty": 1` in the request. Other sampling
+settings keep ordinary decoding when these conditions are unmet. Speculation
+verifies multiple positions together, which can change BF16 rounding and
+greedy output. Leave it off for strict comparisons or free-form chat.
+See [single-request measurements](benchmarks/single_request/README.md).
+
+**Opt-in prefix caching** speeds up repeated system prompts, documents and
+conversation histories. The engine shares whole KV pages and restores private
+copies of convolution and sliding-window state. It saves checkpoints after
+page-aligned intermediate prefill chunks. A prompt that fits in one chunk
+creates no checkpoint. See the [shared-document benchmark](benchmarks/hybrid_prefix/README.md).
+
+The cache uses one shared scope. Enable it only for requests in the same trust
+domain. Prompts and derived state can remain resident until eviction or shutdown.
+Each LFM3 BF16 snapshot adds about 2.8 MiB on top of the existing KV pool.
 
 ## Run
 
@@ -62,8 +111,8 @@ then:
 ```bash
 python -m pip install -e ".[dev,benchmark,reference,quant]"
 python main.py --prompt "Explain KV caching in one sentence." --max-new-tokens 32
-python main.py --prompt "Explain KV caching in one sentence." --quantization int8
 python -m adapters.openai.run
+python -m adapters.openai.run --enable-prefix-cache --max-prefix-cache-entries 16
 python -m adapters.openai.run --compile-model  # experimental; long first-request warmup
 python -m adapters.openai.run --compile-model --enable-prefill-batching
 python query_fastapi.py --stream --prompt "Explain continuous batching."
@@ -118,13 +167,12 @@ between rounds. See [execution and ownership](docs/architecture.md#optional-exac
 | Mode | Weights | CUDA path | Notes |
 |---|---|---|---|
 | `none` | BF16 | BF16 linear | Reference quality |
-| `int8` | Symmetric int8, `group_size=32`, FP32 scales | Triton `W8A16` GEMV (`gate_proj` & `out_head` BF16) | Near-BF16 quality (`PPL 42.53`, `86.25%` tool match), ~2.7 GB VRAM |
 | `fp8` | `float8_e4m3fn`, per output channel | `torch._scaled_mm` (SM89+) | Skips `gate_proj`; `PPL 42.60`, ~2.35–2.66 GB VRAM |
 | `int4` | NF4 via bitsandbytes, double quantized | bitsandbytes 4-bit | Experimental; quality caveat |
 
 Embeddings and the tied output head remain BF16: the output head shares storage
 with the embedding, so quantizing it separately would break the tie and use more
-memory. On CPU, int8 falls back to dequantizing each weight before the matmul.
+memory.
 
 Measured model allocation after loading the real checkpoint on the 8 GB laptop
 GPU:
@@ -132,10 +180,9 @@ GPU:
 | Mode | Allocated | Greedy output on a short arithmetic prompt |
 |---|---:|---|
 | BF16 | 3.22 GiB | `2+2 equals 4.` |
-| int8 | 1.87 GiB | identical token IDs |
 | int4 | 1.22 GiB | experimental; failed to stop cleanly |
 
-int4 saves another ~0.65 GiB but changed the model's stop behavior in testing.
+Experimental int4 changed the model's stop behavior in testing.
 Treat it as an experiment, not the default serving choice.
 
 ## Architecture and lifecycle
@@ -156,7 +203,7 @@ flowchart LR
 1. The adapter validates; the app formats the LFM3 chat prompt.
 2. The engine tokenizes, creates a future and enqueues the request.
 3. FIFO admission reserves pages for prompt and maximum generation, accounting
-   for reusable pages when the generic prefix cache is enabled.
+   for reusable pages when the prefix cache is enabled.
 4. Each tick runs a decode cohort, then prefills using the remaining token budget.
    If decode consumes the budget, the next turn serves prefill.
 5. The worker prepares or reuses metadata, updates KV and conv state, and samples.
@@ -240,8 +287,7 @@ end-to-end throughput. See [raw results, methodology, and commands](benchmarks/R
 An earlier small-workload LFM3-1.7B BF16 run peaked at about **3.32 GiB** allocated
 for model, KV cache and live temporaries. Peak memory depends on KV reservations,
 batch size and compiled graphs; the current overlap runs peak around **4.62–5.35
-GiB** allocated. int8 reduces the resident
-model allocation from 3.22 GiB to 1.87 GiB; int4 to 1.22 GiB. These are
+GiB** allocated. Experimental int4 reduces resident model allocation from 3.22 GiB to 1.22 GiB. These are
 `torch.cuda.memory_allocated`/`max_memory_allocated` values, not total VRAM or
 allocator reservation.
 
@@ -346,9 +392,6 @@ the following short-prompt results (32-token output cap, two measured waves):
 | 256 | 256 | 605.39 |
 
 These span different runs and batch caps, not a single controlled scaling curve.
-The corresponding int8 sweep recorded 18.20 tokens/s at concurrency 1, 40.89 at
-4, 47.26 at 8, 50.20 at 16 and 51.99 at 32. Int8 saved memory but was much slower
-than BF16 in this implementation; no int4 throughput claim is made.
 
 Historical full WSL test run: **157 passed, 7 skipped**. Local real-checkpoint
 serial/batched/streaming/chunked tests also passed with fused paged decode enabled.
@@ -374,7 +417,6 @@ figures. The LFM3 engine measurements above do not establish HTTP-serving capaci
 
 ```bash
 python scripts/benchmark_engine.py --output benchmarks/my_engine.json
-python scripts/benchmark_engine.py --quantization int8 --output benchmarks/my_engine_int8.json
 python scripts/benchmark_tps.py --concurrency 128 --decode-batch-size 128 --compile
 python scripts/benchmark_tps.py --concurrency 128 --decode-batch-size 128 --compile --fused-paged-attention
 python scripts/benchmark_paged_attention.py
@@ -389,9 +431,8 @@ No relative vLLM performance is claimed.
 
 ## Validate
 
-Latest Linux/CUDA validation: **195 passed, 9 skipped**, plus three local-checkpoint
-tests and four real-engine regressions in separate processes. Twenty-four varied
-real streamed outputs matched baseline IDs, text and stop reasons across disabled
+The earlier Linux/CUDA overlap validation covered 24 varied
+real streamed outputs. These matched baseline IDs, text and stop reasons across disabled
 features, default overlap and greedy chunks. See the
 [output-quality audit](benchmarks/quality_assessment/README.md) for the model's
 task and instruction-following limitations; parity checks do not establish
@@ -399,6 +440,9 @@ general production reliability.
 
 ```bash
 python -m pytest -q
+# With local weights, run each checkpoint suite in its own process.
+RUN_REAL_ENGINE_TESTS=1 RUN_REAL_ENGINE_LOAD_TESTS=1 python -m pytest -q -rs
+RUN_LOCAL_MODEL_TESTS=1 python -m pytest -q tests/test_model_local.py
 python -m ruff check inference lfm3 app adapters scripts
 python scripts/validate_reference.py --model-dir LFM3-1.7B --dtype bfloat16
 ```
@@ -427,10 +471,11 @@ Settings use the `LFM3_API_*` prefix. Main controls:
 `PREFILL_CHUNK_SIZE`, `DECODE_BATCH_SIZE`, `DECODE_STEPS_PER_ROUND`, `MAX_CONCURRENT_REQUESTS`,
 `MAX_QUEUE_SIZE`, `MAX_KV_CACHE_TOKENS`, `KV_BLOCK_SIZE`, `NUM_KV_BLOCKS`,
 `REQUEST_TIMEOUT_S`, `ENABLE_PREFIX_CACHE`, `ENABLE_PREFILL_BATCHING`,
-`ENABLE_CUDNN_ATTENTION`.
+`ENABLE_CUDNN_ATTENTION`, `ENABLE_SPECULATIVE_DECODING`, `ENABLE_DECODE_GRAPH`.
 `max_queue_size` bounds **all outstanding requests**,
 including active ones. `prefill_chunk_size=None` uses the token budget as the
-chunk bound. `ENABLE_PREFIX_CACHE` must stay false for LFM3.
+chunk bound. `ENABLE_PREFIX_CACHE` defaults to false. Set
+`MAX_PREFIX_CACHE_ENTRIES` to bound snapshots (default 64).
 `ENABLE_CUDNN_ATTENTION` (default false) gives the fused cuDNN kernel priority
 on CUDA for a measured throughput gain; leave it off when temperature=0 output
 must be bitwise reproducible, because cuDNN reductions vary at some shapes.

@@ -3,7 +3,9 @@ from typing import Dict, List, Optional
 import torch
 import torch.nn as nn
 
+from lfm3 import kernels
 from lfm3.attention import GroupedQueryAttention, RMSNorm
+from lfm3.attention_batch import AttentionBatch
 from lfm3.conv import ShortConv
 from lfm3.feedforward import FeedForward
 from lfm3.paged_kv import PagedKVCache
@@ -113,34 +115,50 @@ class TransformerBlock(nn.Module):
         self,
         x: torch.Tensor,
         *,
-        block_tables: torch.Tensor,
-        kv_lens: torch.Tensor,
+        batch: AttentionBatch,
         paged_kv_cache: Optional[PagedKVCache] = None,
         conv_state: Optional[torch.Tensor] = None,
-        conv_slots: Optional[torch.Tensor] = None,
-        max_seq_len: Optional[int] = None,
         rope_cos_sin: Optional[tuple] = None,
-        write_indices: Optional[tuple] = None,
     ) -> torch.Tensor:
         residual = x
         h = self.operator_norm(x)
         if self.is_attention:
             h = self.self_attn(
                 h,
-                block_tables=block_tables,
-                kv_lens=kv_lens,
+                block_tables=batch.tables,
+                kv_lens=batch.kv_lens,
                 paged_kv_cache=paged_kv_cache,
-                max_seq_len=max_seq_len,
-                slots=conv_slots,
+                max_seq_len=batch.max_seq_len,
                 rope_cos_sin=rope_cos_sin,
-                write_indices=write_indices,
+                batch=batch,
             )
         else:
-            h = self.conv(h, conv_state=conv_state, slots=conv_slots)
-        h = self.post_operator_norm(h)
-        x = residual + h
+            h = self.conv(h, conv_state=conv_state, slots=batch.slots)
+        if (
+            h.shape[-1] == 2048
+            and kernels.can_fuse_eager(h)
+            and residual.dtype == h.dtype
+            and residual.is_contiguous()
+        ):
+            x, ff_input = kernels.triton_residual_norm(
+                h, residual, self.post_operator_norm.weight,
+                self.ffn_norm.weight, self.ffn_norm.eps,
+            )
+        else:
+            x = residual + self.post_operator_norm(h)
+            ff_input = self.ffn_norm(x)
 
-        ff = self.feed_forward(self.ffn_norm(x))
+        ff = self.feed_forward(ff_input)
+        if (
+            ff.shape[-1] == 2048
+            and kernels.can_fuse_eager(ff)
+            and x.dtype == ff.dtype
+            and x.is_contiguous()
+        ):
+            total, _ = kernels.triton_residual_norm(
+                ff, x, self.post_ffn_norm.weight, None, self.post_ffn_norm.eps,
+            )
+            return total
         ff = self.post_ffn_norm(ff)
         return x + ff
 
@@ -148,9 +166,10 @@ class TransformerBlock(nn.Module):
 class Lfm3Model(nn.Module):
     supports_batched_prefill = True
     supports_bounded_sliding_kv = True
-    # Reusing paged KV prefixes would also require restoring the short-conv
-    # recurrent state at the cache boundary; not implemented yet.
-    supports_prefix_cache = False
+    # ModelCache snapshots convolution and ring state at whole-page boundaries.
+    supports_prefix_cache = True
+    # ShortConv stores a chronological FIFO of the most recent gated inputs.
+    supports_conv_history_rewind = True
 
     def __init__(self, config: Dict):
         super().__init__()
@@ -346,7 +365,8 @@ class Lfm3Model(nn.Module):
         self.rope_full.ensure_capacity(max_seq_len, device=input_ids.device)
 
         q_len = input_ids.shape[1]
-        positions = kv_lens[:, None] + torch.arange(q_len, device=input_ids.device)
+        batch = AttentionBatch(kv_lens, q_len, block_tables, conv_slots, max_seq_len)
+        positions = batch.positions
         rope_sliding_cs = (
             self.rope_sliding.cos_cached[positions].float().unsqueeze(1),
             self.rope_sliding.sin_cached[positions].float().unsqueeze(1),
@@ -355,21 +375,6 @@ class Lfm3Model(nn.Module):
             self.rope_full.cos_cached[positions].float().unsqueeze(1),
             self.rope_full.sin_cached[positions].float().unsqueeze(1),
         )
-        write_indices = None
-        if paged_kv_caches is not None:
-            full_cache = next(
-                (
-                    c
-                    for c, lt in zip(paged_kv_caches, self.layer_types)
-                    if c is not None and c.sliding_window is None
-                ),
-                None,
-            )
-            if full_cache is not None:
-                write_indices = (
-                    block_tables.gather(1, positions // full_cache.block_size).reshape(-1),
-                    (positions % full_cache.block_size).reshape(-1),
-                )
 
         x = self.tok_emb(input_ids)
 
@@ -380,13 +385,9 @@ class Lfm3Model(nn.Module):
                 is_sliding = block.layer_type == "sliding_attention"
                 x = block(
                     x,
-                    block_tables=block_tables,
-                    kv_lens=kv_lens,
                     paged_kv_cache=layer_cache,
-                    conv_slots=conv_slots,
-                    max_seq_len=max_seq_len,
                     rope_cos_sin=rope_sliding_cs if is_sliding else rope_full_cs,
-                    write_indices=None if (layer_cache is not None and layer_cache.sliding_window is not None) else write_indices,
+                    batch=batch,
                 )
             else:
                 conv_state = (
@@ -394,14 +395,7 @@ class Lfm3Model(nn.Module):
                     if conv_state_caches is None
                     else conv_state_caches[conv_index]
                 )
-                x = block(
-                    x,
-                    block_tables=block_tables,
-                    kv_lens=kv_lens,
-                    conv_state=conv_state,
-                    conv_slots=conv_slots,
-                    max_seq_len=max_seq_len,
-                )
+                x = block(x, batch=batch, conv_state=conv_state)
                 conv_index += 1
 
         x = self.embedding_norm(x)

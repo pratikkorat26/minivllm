@@ -3,6 +3,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Callable, Mapping, Optional, Sequence, TypeVar
 
+from lfm3 import QUANTIZATION_CHOICES
+
 
 ENV_PREFIX = "LFM3_API_"
 
@@ -20,6 +22,7 @@ class RuntimeSettings:
     model_id: str = "LiquidAI/LFM3-1.7B"
     quantization: str = "none"
     compile_model: bool = False
+    packed_bf16: bool = False
     use_instruct_model: bool = True
     device: str = "auto"
     default_max_tokens: int = 128
@@ -41,6 +44,8 @@ class RuntimeSettings:
     prefill_chunk_size: Optional[int] = None
     enable_prefill_batching: bool = False
     enable_cudnn_attention: bool = False
+    enable_speculative_decoding: bool = False
+    enable_decode_graph: bool = False
     enable_prefix_cache: bool = False
     max_prefix_cache_entries: int = 64
 
@@ -56,6 +61,12 @@ T = TypeVar("T")
 
 def _env_name(field_name: str) -> str:
     return f"{ENV_PREFIX}{field_name.upper()}"
+
+
+def _parse_quantization(value: str) -> str:
+    if value not in QUANTIZATION_CHOICES:
+        raise ValueError(f"unknown quantization {value!r}, choose from {QUANTIZATION_CHOICES}")
+    return value
 
 
 def _parse_bool(value: str) -> bool:
@@ -122,11 +133,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model-id", default=argparse.SUPPRESS)
     parser.add_argument(
         "--quantization",
-        choices=("none", "int8", "int4"),
+        choices=QUANTIZATION_CHOICES,
         default=argparse.SUPPRESS,
-        help="Weight-only quantization; int8 is recommended, int4 is experimental",
+        help="Optional quantization. The int4 mode is experimental.",
     )
     _add_bool_override(parser, "compile_model")
+    _add_bool_override(parser, "packed_bf16")
     _add_bool_override(parser, "use_instruct_model")
     parser.add_argument("--device", default=argparse.SUPPRESS)
     parser.add_argument("--default-max-tokens", type=int, default=argparse.SUPPRESS)
@@ -152,6 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_bool_override(parser, "enable_prefix_cache")
     _add_bool_override(parser, "enable_prefill_batching")
     _add_bool_override(parser, "enable_cudnn_attention")
+    _add_bool_override(parser, "enable_speculative_decoding")
+    _add_bool_override(parser, "enable_decode_graph")
     parser.add_argument("--max-prefix-cache-entries", type=int, default=argparse.SUPPRESS)
     return parser
 
@@ -174,10 +188,13 @@ def load_settings_from_env(env: Mapping[str, str] = os.environ) -> Settings:
         runtime=RuntimeSettings(
             model_id=_from_env(env, "model_id", str, runtime_defaults.model_id),
             quantization=_from_env(
-                env, "quantization", str, runtime_defaults.quantization
+                env, "quantization", _parse_quantization, runtime_defaults.quantization
             ),
             compile_model=_from_env(
                 env, "compile_model", _parse_bool, runtime_defaults.compile_model
+            ),
+            packed_bf16=_from_env(
+                env, "packed_bf16", _parse_bool, runtime_defaults.packed_bf16
             ),
             use_instruct_model=_from_env(
                 env,
@@ -276,6 +293,14 @@ def load_settings_from_env(env: Mapping[str, str] = os.environ) -> Settings:
                 env, "enable_cudnn_attention", _parse_bool,
                 runtime_defaults.enable_cudnn_attention,
             ),
+            enable_speculative_decoding=_from_env(
+                env, "enable_speculative_decoding", _parse_bool,
+                runtime_defaults.enable_speculative_decoding,
+            ),
+            enable_decode_graph=_from_env(
+                env, "enable_decode_graph", _parse_bool,
+                runtime_defaults.enable_decode_graph,
+            ),
             enable_prefix_cache=_from_env(
                 env,
                 "enable_prefix_cache",
@@ -310,6 +335,9 @@ def parse_settings(
         quantization=_override(args, "quantization", settings.runtime.quantization),
         compile_model=_override(
             args, "compile_model", settings.runtime.compile_model
+        ),
+        packed_bf16=_override(
+            args, "packed_bf16", settings.runtime.packed_bf16
         ),
         use_instruct_model=_override(
             args,
@@ -379,6 +407,12 @@ def parse_settings(
         ),
         enable_cudnn_attention=_override(
             args, "enable_cudnn_attention", settings.runtime.enable_cudnn_attention,
+        ),
+        enable_speculative_decoding=_override(
+            args, "enable_speculative_decoding", settings.runtime.enable_speculative_decoding,
+        ),
+        enable_decode_graph=_override(
+            args, "enable_decode_graph", settings.runtime.enable_decode_graph,
         ),
         enable_prefix_cache=_override(
             args,

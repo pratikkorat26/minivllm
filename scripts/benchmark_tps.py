@@ -17,6 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import torch
 
 from inference import EngineConfig, GenerateRequest, LLMEngine, SamplingConfig
+from lfm3 import QUANTIZATION_CHOICES
 from runtime import Lfm3Runtime, get_device
 
 
@@ -286,7 +287,7 @@ def main() -> None:
         help="Save configuration and raw wave measurements as JSON",
     )
     parser.add_argument(
-        "--quantization", choices=("none", "int8", "int4"), default="none"
+        "--quantization", choices=QUANTIZATION_CHOICES, default="none"
     )
     parser.add_argument(
         "--fused-paged-attention",

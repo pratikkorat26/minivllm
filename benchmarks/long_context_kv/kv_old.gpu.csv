@@ -1,0 +1,14 @@
+timestamp,pstate,utilization.gpu,utilization.memory,power.draw.average,power.draw.instant,enforced.power.limit,clocks.sm,clocks.mem,temperature.gpu,clocks_event_reasons.sw_power_cap,clocks_event_reasons.hw_power_brake_slowdown,clocks_event_reasons.sw_thermal_slowdown,clocks_event_reasons.hw_thermal_slowdown
+2026/11/04 22:33:31.774, P0, 100, 98, 72.50, 72.51, 115.00, 2460, 8001, 55, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:32.279, P0, 100, 98, 72.50, 72.51, 115.00, 2460, 8001, 61, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:32.779, P0, 99, 37, 86.72, 97.74, 115.00, 2460, 8001, 61, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:33.279, P0, 99, 95, 91.30, 73.21, 115.00, 2460, 8001, 56, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:33.780, P0, 99, 97, 79.65, 72.72, 115.00, 2460, 8001, 56, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:34.280, P0, 100, 34, 74.65, 99.30, 115.00, 2460, 8001, 61, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:34.780, P0, 100, 37, 86.54, 98.89, 115.00, 2460, 8001, 61, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:35.280, P0, 100, 94, 92.65, 72.28, 115.00, 2460, 8001, 56, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:35.780, P0, 100, 96, 80.71, 73.21, 115.00, 2460, 8001, 56, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:36.281, P0, 90, 55, 73.17, 80.24, 115.00, 2460, 8001, 61, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:36.781, P0, 100, 37, 85.30, 98.26, 115.00, 2460, 8001, 62, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:37.281, P0, 99, 95, 92.51, 73.27, 115.00, 2460, 8001, 57, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:33:37.781, P0, 99, 96, 82.22, 72.37, 115.00, 2460, 8001, 57, Not Active, Not Active, Not Active, Not Active

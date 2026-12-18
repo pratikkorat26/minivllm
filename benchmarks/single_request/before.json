@@ -1,0 +1,191 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "torch": "2.15.0+cu132",
+  "medians": {
+    "chat": {
+      "greedy": {
+        "decode_tps": 56.635668768837284,
+        "elapsed_s": 1.7413233079998918
+      },
+      "speculative": {
+        "decode_tps": 55.45540342122402,
+        "elapsed_s": 1.7791319179998482
+      }
+    },
+    "code": {
+      "greedy": {
+        "decode_tps": 56.55349044444945,
+        "elapsed_s": 1.7359009270001025
+      },
+      "speculative": {
+        "decode_tps": 55.18992325003143,
+        "elapsed_s": 1.7809935190000488
+      }
+    },
+    "json": {
+      "greedy": {
+        "decode_tps": 56.05911134236425,
+        "elapsed_s": 1.757080549999955
+      },
+      "speculative": {
+        "decode_tps": 155.32001146849132,
+        "elapsed_s": 0.6474651119999635
+      }
+    }
+  },
+  "samples": [
+    {
+      "rep": 0,
+      "prompt": "chat",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.7413233079998918,
+      "decode_tps": 56.635668768837284
+    },
+    {
+      "rep": 0,
+      "prompt": "chat",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 1.7791319179998482,
+      "decode_tps": 55.45540342122402,
+      "equal": false
+    },
+    {
+      "rep": 0,
+      "prompt": "code",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 1.8134798159999264,
+      "decode_tps": 54.255023923819245
+    },
+    {
+      "rep": 0,
+      "prompt": "code",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.941743064000093,
+      "decode_tps": 50.676165974794316,
+      "equal": true
+    },
+    {
+      "rep": 0,
+      "prompt": "json",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.7964745639999364,
+      "decode_tps": 54.94550076949634
+    },
+    {
+      "rep": 0,
+      "prompt": "json",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 0.6474651119999635,
+      "decode_tps": 155.32001146849132,
+      "equal": true
+    },
+    {
+      "rep": 1,
+      "prompt": "chat",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 2.0598852119999265,
+      "decode_tps": 47.75284373879372
+    },
+    {
+      "rep": 1,
+      "prompt": "chat",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.7714813560000948,
+      "decode_tps": 55.49366347269992,
+      "equal": false
+    },
+    {
+      "rep": 1,
+      "prompt": "code",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.7339674390000255,
+      "decode_tps": 56.55349044444945
+    },
+    {
+      "rep": 1,
+      "prompt": "code",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 1.7766809550000744,
+      "decode_tps": 55.38042438781373,
+      "equal": true
+    },
+    {
+      "rep": 1,
+      "prompt": "json",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 0.6439266919999227,
+      "decode_tps": 155.65043376132107
+    },
+    {
+      "rep": 1,
+      "prompt": "json",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.757080549999955,
+      "decode_tps": 56.05911134236425,
+      "equal": true
+    },
+    {
+      "rep": 2,
+      "prompt": "chat",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.6913187420000213,
+      "decode_tps": 58.276613962500804
+    },
+    {
+      "rep": 2,
+      "prompt": "chat",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 1.761013567999953,
+      "decode_tps": 55.84118054896431,
+      "equal": false
+    },
+    {
+      "rep": 2,
+      "prompt": "code",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 1.7809935190000488,
+      "decode_tps": 55.18992325003143
+    },
+    {
+      "rep": 2,
+      "prompt": "code",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.7359009270001025,
+      "decode_tps": 56.71319626231175,
+      "equal": true
+    },
+    {
+      "rep": 2,
+      "prompt": "json",
+      "mode": "greedy",
+      "tokens": 96,
+      "elapsed_s": 1.7392085589999624,
+      "decode_tps": 56.44937650166066
+    },
+    {
+      "rep": 2,
+      "prompt": "json",
+      "mode": "speculative",
+      "tokens": 96,
+      "elapsed_s": 0.8554462509998757,
+      "decode_tps": 116.15650191021184,
+      "equal": true
+    }
+  ]
+}

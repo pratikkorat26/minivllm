@@ -1,6 +1,11 @@
-from typing import TYPE_CHECKING, Deque, List
+from collections import deque
+from collections.abc import Callable
+from operator import attrgetter
+from typing import TYPE_CHECKING, TypeVar
 
-from inference.types import RequestState
+from inference.config import SamplingConfig
+
+T = TypeVar("T")
 
 if TYPE_CHECKING:
     from .scheduler import ScheduledRequest
@@ -14,12 +19,12 @@ class PrefillBatchSelector:
 
     def select(
         self,
-        prefill_queue: "Deque[ScheduledRequest]",
+        prefill_queue: "deque[ScheduledRequest]",
         *,
         budget: int,
         remaining: int,
         enabled: bool,
-    ) -> "List[ScheduledRequest]":
+    ) -> "list[ScheduledRequest]":
         online = prefill_queue.popleft()
         selected = [online]
         if online.result.done() or not enabled:
@@ -37,8 +42,7 @@ class PrefillBatchSelector:
             candidate = prefill_queue.popleft()
             other = candidate.request
             if (
-                len(selected) < limit
-                and not candidate.result.done()
+                not candidate.result.done()
                 and other.current_input is not None
                 and int(other.current_input.shape[1]) == chunk_len
                 and other.sampling == request.sampling
@@ -46,6 +50,8 @@ class PrefillBatchSelector:
                 == finishes
             ):
                 selected.append(candidate)
+                if len(selected) == limit:
+                    break
             else:
                 deferred.append(candidate)
         prefill_queue.extendleft(reversed(deferred))
@@ -57,37 +63,35 @@ class DecodeBatchSelector:
         self.max_batch_size = max(1, int(max_batch_size))
         self.selection_window = max(self.max_batch_size, int(selection_window))
 
-    def _sampling_key(self, request: RequestState):
+    @staticmethod
+    def _sampling_key(sampling: SamplingConfig):
+        # Seeds belong to individual generators and do not split a cohort.
         return (
-            request.sampling.temperature,
-            request.sampling.top_p,
-            request.sampling.top_k,
-            request.sampling.repetition_penalty,
+            sampling.temperature,
+            sampling.top_p,
+            sampling.top_k,
+            sampling.repetition_penalty,
         )
 
-    def select(self, decode_queue: Deque[RequestState]) -> List[RequestState]:
-        window: List[RequestState] = []
-        while decode_queue and len(window) < self.selection_window:
-            window.append(decode_queue.popleft())
-
-        cohorts: dict[tuple, List[int]] = {}
-        for idx, request in enumerate(window):
-            cohort_key = self._sampling_key(request)
-            cohorts.setdefault(cohort_key, []).append(idx)
-
-        # Oldest request anchors the cohort, so a large busy cohort cannot
-        # indefinitely starve different sampling parameters.
-        best_indices = next(iter(cohorts.values()), [])
-        selected_positions = set(best_indices[: self.max_batch_size])
-        batch = [
-            request for idx, request in enumerate(window) if idx in selected_positions
-        ]
-        remaining = [
-            request
-            for idx, request in enumerate(window)
-            if idx not in selected_positions
-        ]
-
-        for request in reversed(remaining):
-            decode_queue.appendleft(request)
+    def select(
+        self,
+        decode_queue: deque[T],
+        *,
+        sampling: Callable[[T], SamplingConfig] = attrgetter("sampling"),
+    ) -> list[T]:
+        """Take compatible peers of the oldest request, preserving FIFO order."""
+        if not decode_queue:
+            return []
+        batch = [decode_queue.popleft()]
+        key = self._sampling_key(sampling(batch[0]))
+        deferred = []
+        for _ in range(min(self.selection_window - 1, len(decode_queue))):
+            if len(batch) == self.max_batch_size:
+                break
+            candidate = decode_queue.popleft()
+            if self._sampling_key(sampling(candidate)) == key:
+                batch.append(candidate)
+            else:
+                deferred.append(candidate)
+        decode_queue.extendleft(reversed(deferred))
         return batch

@@ -1,0 +1,24 @@
+timestamp,pstate,utilization.gpu,utilization.memory,power.draw.average,power.draw.instant,enforced.power.limit,clocks.sm,clocks.mem,temperature.gpu,clocks_event_reasons.sw_power_cap,clocks_event_reasons.hw_power_brake_slowdown,clocks_event_reasons.sw_thermal_slowdown,clocks_event_reasons.hw_thermal_slowdown
+2026/11/04 22:41:00.384, P0, 100, 78, 68.08, 58.90, 115.00, 2460, 8001, 61, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:00.887, P0, 100, 78, 68.08, 58.90, 115.00, 2460, 8001, 67, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:01.388, P0, 99, 37, 88.17, 99.71, 115.00, 2460, 8001, 67, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:01.888, P0, 98, 38, 99.90, 97.44, 115.00, 2460, 8001, 67, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:02.388, P0, 99, 38, 98.59, 98.35, 115.00, 2445, 8001, 67, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:02.888, P0, 99, 78, 91.67, 69.17, 115.00, 2460, 8001, 62, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:03.389, P0, 98, 77, 78.76, 68.83, 115.00, 2460, 8001, 62, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:03.889, P0, 100, 77, 69.36, 68.72, 115.00, 2460, 8001, 62, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:04.389, P0, 100, 79, 69.24, 69.70, 115.00, 2460, 8001, 62, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:04.889, P0, 98, 34, 80.67, 99.45, 115.00, 2445, 8001, 67, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:05.389, P0, 99, 38, 94.77, 99.58, 115.00, 2445, 8001, 67, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:05.890, P0, 99, 38, 98.94, 96.85, 115.00, 2445, 8001, 68, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:06.390, P0, 100, 38, 98.21, 99.68, 115.00, 2445, 8001, 67, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:06.890, P0, 98, 77, 85.90, 68.54, 115.00, 2445, 8001, 62, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:07.390, P0, 99, 77, 72.96, 69.46, 115.00, 2460, 8001, 62, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:07.891, P0, 99, 77, 69.33, 68.65, 115.00, 2460, 8001, 62, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:08.391, P0, 100, 35, 73.09, 104.05, 115.00, 2460, 8001, 68, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:08.891, P0, 99, 37, 87.24, 99.71, 115.00, 2445, 8001, 68, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:09.391, P0, 98, 37, 100.24, 98.49, 115.00, 2445, 8001, 67, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:09.892, P0, 100, 38, 98.72, 98.08, 115.00, 2445, 8001, 68, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:10.392, P0, 100, 77, 93.63, 69.93, 115.00, 2445, 8001, 63, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:10.892, P0, 100, 78, 80.58, 69.27, 115.00, 2445, 8001, 63, Not Active, Not Active, Not Active, Not Active
+2026/11/04 22:41:11.393, P0, 99, 78, 69.61, 70.02, 115.00, 2445, 8001, 63, Not Active, Not Active, Not Active, Not Active

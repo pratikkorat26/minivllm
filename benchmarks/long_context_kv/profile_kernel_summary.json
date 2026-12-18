@@ -1,0 +1,121 @@
+{
+  "description": "Diagnostic PyTorch profiler trace, B=1, 8118 input tokens, S8, two traced decode calls (16 tokens), default attention; kernel times include profiler overhead. Gather is fused with other work, not separately isolated.",
+  "total_kernel_ms": 299.8012830000002,
+  "kernels": [
+    {
+      "name": "std::enable_if<!(false), void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, float, false, true, true, false, 6, false, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float> >(cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float>)",
+      "total_ms": 190.09440100000015,
+      "calls": 1168
+    },
+    {
+      "name": "std::enable_if<!(false), void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, __nv_bfloat16, __nv_bfloat16, float, false, true, true, false, 7, false, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float> >(cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16 const>, cublasGemvTensorStridedBatched<__nv_bfloat16>, float>)",
+      "total_ms": 54.54189000000004,
+      "calls": 560
+    },
+    {
+      "name": "fmha_cutlassF_bf16_aligned_64x128_rf_sm80(PyTorchMemEffAttention::AttentionKernel<cutlass::bfloat16_t, cutlass::arch::Sm80, true, 64, 128, 128, true, true>::Params)",
+      "total_ms": 41.98272900000002,
+      "calls": 176
+    },
+    {
+      "name": "triton_poi_fused__scaled_dot_product_efficient_attention__to_copy__unsafe_view_add_arange_bitwise_or_clamp_min_constant_pad_nd_expand_floor_divide_ge_gt_index_masked_fill_mean_mul_pow_remainder_rsqrt_slice_split_with_sizes_transpose_unsqueeze_view_zeros_10",
+      "total_ms": 9.007161999999997,
+      "calls": 96
+    },
+    {
+      "name": "triton_red_fused__to_copy__unsafe_view_add_mean_mul_pow_rsqrt_7",
+      "total_ms": 0.6980519999999991,
+      "calls": 368
+    },
+    {
+      "name": "triton_red_fused__to_copy__unsafe_view_add_mean_mul_pow_rsqrt_6",
+      "total_ms": 0.6908970000000004,
+      "calls": 368
+    },
+    {
+      "name": "void at::native::reduce_kernel<512, 1, at::native::ReduceOp<c10::BFloat16, at::native::ArgMaxOps<float>, unsigned int, long, 4, 4> >(at::native::ReduceOp<c10::BFloat16, at::native::ArgMaxOps<float>, unsigned int, long, 4, 4>)",
+      "total_ms": 0.37139000000000005,
+      "calls": 16
+    },
+    {
+      "name": "triton_poi_fused__unsafe_view_mul_silu_split_5",
+      "total_ms": 0.3643859999999997,
+      "calls": 384
+    },
+    {
+      "name": "triton_poi_fused__scaled_dot_product_efficient_attention__to_copy__unsafe_view_add_arange_bitwise_or_clamp_clamp_min_constant_pad_nd_expand_floor_divide_gather_ge_gt_index_lt_masked_fill_mean_mul_pow_remainder_rsqrt_slice_split_with_sizes_sub_transpose_unsqueeze_view_zeros_13",
+      "total_ms": 0.28163200000000005,
+      "calls": 80
+    },
+    {
+      "name": "triton_poi_fused__unsafe_view_cat_index_mul_split_transpose_1",
+      "total_ms": 0.277657,
+      "calls": 208
+    },
+    {
+      "name": "triton_per_fused__to_copy__unsafe_view_add_arange_cat_floor_divide_gather_index_index_put_mean_mul_neg_pow_remainder_rsqrt_slice_split_with_sizes_transpose_unsqueeze_view_9",
+      "total_ms": 0.24197899999999944,
+      "calls": 176
+    },
+    {
+      "name": "triton_poi_fused__to_copy__unsafe_view_mul_select_split_sum_transpose_3",
+      "total_ms": 0.23229600000000064,
+      "calls": 208
+    },
+    {
+      "name": "triton_per_fused__scaled_dot_product_efficient_attention__to_copy__unsafe_view_add_arange_bitwise_or_cat_clamp_min_constant_pad_nd_expand_floor_divide_ge_gt_index_masked_fill_mean_mul_neg_pow_remainder_rsqrt_slice_split_with_sizes_transpose_unsqueeze_view_zeros_8",
+      "total_ms": 0.2279090000000004,
+      "calls": 176
+    },
+    {
+      "name": "triton_poi_fused__unsafe_view_cat_index_index_put_mul_slice_split_transpose_view_2",
+      "total_ms": 0.21174499999999957,
+      "calls": 208
+    },
+    {
+      "name": "triton_poi_fused__scaled_dot_product_efficient_attention__to_copy__unsafe_view_add_arange_bitwise_or_clamp_min_constant_pad_nd_expand_floor_divide_ge_gt_index_masked_fill_mean_mul_pow_remainder_rsqrt_slice_split_with_sizes_transpose_unsqueeze_view_zeros_11",
+      "total_ms": 0.18425799999999995,
+      "calls": 96
+    },
+    {
+      "name": "triton_poi_fused__unsafe_view_mul_sigmoid_transpose_unsqueeze_12",
+      "total_ms": 0.16620900000000002,
+      "calls": 176
+    },
+    {
+      "name": "triton_poi_fused__scaled_dot_product_efficient_attention__to_copy__unsafe_view_add_arange_bitwise_or_clamp_clamp_min_constant_pad_nd_expand_floor_divide_gather_ge_gt_index_lt_masked_fill_mean_mul_pow_remainder_rsqrt_slice_split_with_sizes_sub_transpose_unsqueeze_view_zeros_14",
+      "total_ms": 0.07923499999999996,
+      "calls": 80
+    },
+    {
+      "name": "triton_red_fused__to_copy_add_embedding_mean_mul_pow_rsqrt_0",
+      "total_ms": 0.031037999999999996,
+      "calls": 16
+    },
+    {
+      "name": "void at::native::(anonymous namespace)::multi_tensor_apply_kernel<at::native::(anonymous namespace)::TensorListMetadata<2>, at::native::(anonymous namespace)::UnaryOpFunctor<long, 2, 1, 1>, at::native::Copy<long, long> >(at::native::(anonymous namespace)::TensorListMetadata<2>, at::native::(anonymous namespace)::UnaryOpFunctor<long, 2, 1, 1>, at::native::Copy<long, long>)",
+      "total_ms": 0.030623000000000004,
+      "calls": 16
+    },
+    {
+      "name": "triton_red_fused__to_copy__unsafe_view_add_embedding_mean_mul_pow_rsqrt_4",
+      "total_ms": 0.030527000000000002,
+      "calls": 16
+    },
+    {
+      "name": "triton_red_fused__to_copy__unsafe_view_add_mean_mul_pow_rsqrt_15",
+      "total_ms": 0.028734999999999997,
+      "calls": 16
+    },
+    {
+      "name": "void at::native::vectorized_elementwise_kernel<2, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>, false>(int, at::native::CUDAFunctorOnSelf_add<long>, std::array<char*, 2ul>)",
+      "total_ms": 0.022533,
+      "calls": 15
+    },
+    {
+      "name": "void at::native::(anonymous namespace)::CatArrayBatchedCopy_alignedK_contig<at::native::(anonymous namespace)::OpaqueType<8u>, unsigned int, 2, 128, 1, 16>(at::native::(anonymous namespace)::OpaqueType<8u>*, at::native::(anonymous namespace)::CatArrInputTensorMetadata<at::native::(anonymous namespace)::OpaqueType<8u>, unsigned int, 128, 1>, at::native::(anonymous namespace)::TensorSizeStride<unsigned int, 4u>, int, unsigned int)",
+      "total_ms": 0.004,
+      "calls": 2
+    }
+  ]
+}

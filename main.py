@@ -4,6 +4,7 @@ import asyncio
 import torch
 
 from inference import EngineConfig, GenerateRequest, LLMEngine, SamplingConfig
+from lfm3 import QUANTIZATION_CHOICES
 from runtime import DEFAULT_MODEL_ID, Lfm3Runtime, get_device
 
 
@@ -19,6 +20,7 @@ async def _main(args) -> None:
         use_instruct_model=args.instruct,
         device=get_device(),
         quantization=args.quantization,
+        packed_bf16=args.packed_bf16,
     )
     engine = LLMEngine(
         runtime=runtime,
@@ -26,6 +28,8 @@ async def _main(args) -> None:
             use_instruct_model=args.instruct,
             max_new_tokens=args.max_new_tokens,
             sampling=sampling,
+            enable_speculative_decoding=args.enable_speculative_decoding,
+            enable_decode_graph=args.enable_decode_graph,
         ),
     )
 
@@ -78,12 +82,16 @@ def main() -> None:
         help="Hugging Face repo id or local model directory name",
     )
     parser.add_argument(
+        "--packed-bf16", action="store_true",
+        help="Pack BF16 projections for single-token CUDA decode (uses about 2.42 GiB extra VRAM)",
+    )
+    parser.add_argument(
         "--quantization",
-        choices=("none", "int8", "int4"),
+        choices=QUANTIZATION_CHOICES,
         default="none",
         help=(
-            "Weight-only quantization; int8 is recommended, int4 requires CUDA, "
-            "bitsandbytes and is experimental"
+            "Optional quantization. Experimental int4 requires CUDA "
+            "and bitsandbytes."
         ),
     )
     parser.add_argument(
@@ -92,7 +100,21 @@ def main() -> None:
         dest="instruct",
         help="Send the prompt verbatim instead of applying the chat template",
     )
+    parser.add_argument(
+        "--enable-speculative-decoding",
+        action="store_true",
+        help="Verify repeated token sequences in parallel for greedy generation",
+    )
+    parser.add_argument(
+        "--enable-decode-graph",
+        action="store_true",
+        help="Replay single-request BF16 decode with CUDA Graphs",
+    )
     args = parser.parse_args()
+    if args.enable_speculative_decoding and (
+        args.temperature != 0 or args.repetition_penalty != 1
+    ):
+        parser.error("speculative decoding requires --temperature 0 --repetition-penalty 1")
 
     asyncio.run(_main(args))
 

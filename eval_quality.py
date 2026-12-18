@@ -445,20 +445,19 @@ def main() -> None:
     report["modes"]["none_speculative"] = {**bf16_tf, **spec_gen_score}
     print("[eval] none_speculative:", report["modes"]["none_speculative"], flush=True)
 
-    # 3. Quantized modes (keep bf16_runtime.model on GPU for exact KL & top-1)
-    for mode in ("int8", "fp8"):
-        print(f"[eval] Running {mode}...", flush=True)
-        q_runtime = Lfm3Runtime(use_instruct_model=True, device=device, quantization=mode, compile_model=False)
-        q_tf = _eval_teacher_forced(q_runtime.model, tf_samples, device, ref_model=bf16_runtime.model)
-        q_gen_outputs = asyncio.run(_run_generation_eval(q_runtime, gen_prompts, enable_speculative=False))
-        q_gen_score = _score_generations(q_gen_outputs, gen_prompts, bf16_outputs=bf16_gen_outputs)
-        report["modes"][mode] = {**q_tf, **q_gen_score}
-        print(f"[eval] {mode}:", report["modes"][mode], flush=True)
-        del q_runtime
-        gc.collect()
-        if device.type == "cuda":
-            torch.cuda.empty_cache()
-
+    # Keep the BF16 model resident for FP8 comparisons.
+    mode = "fp8"
+    print(f"[eval] Running {mode}...", flush=True)
+    q_runtime = Lfm3Runtime(use_instruct_model=True, device=device, quantization=mode, compile_model=False)
+    q_tf = _eval_teacher_forced(q_runtime.model, tf_samples, device, ref_model=bf16_runtime.model)
+    q_gen_outputs = asyncio.run(_run_generation_eval(q_runtime, gen_prompts, enable_speculative=False))
+    q_gen_score = _score_generations(q_gen_outputs, gen_prompts, bf16_outputs=bf16_gen_outputs)
+    report["modes"][mode] = {**q_tf, **q_gen_score}
+    print(f"[eval] {mode}:", report["modes"][mode], flush=True)
+    del q_runtime
+    gc.collect()
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
     report["elapsed_s"] = round(time.perf_counter() - t0, 2)
     Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"[eval] Saved {args.output} in {report['elapsed_s']}s", flush=True)

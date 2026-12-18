@@ -131,6 +131,7 @@ class Lfm3Runtime:
         local_dir: str | None = None,
         quantization: str = "none",
         compile_model: bool | None = None,
+        packed_bf16: bool = False,
     ):
         if quantization not in QUANTIZATION_CHOICES:
             raise ValueError(
@@ -153,6 +154,12 @@ class Lfm3Runtime:
             and os.environ.get("LFM3_DISABLE_COMPILE", "0") != "1"
         )
 
+        self.packed_bf16 = packed_bf16
+        if packed_bf16 and (
+            self.device.type != "cuda" or self.compile_model or quantization != "none"
+        ):
+            raise ValueError("packed BF16 requires unquantized CUDA execution without torch.compile")
+
         self.model = build_lfm3_1_7b()
 
         weights_dict = download_weights(
@@ -168,6 +175,10 @@ class Lfm3Runtime:
                 self.model, self.quantization, compute_dtype=self.dtype
             )
         self.model.dtype = self.dtype
+        if packed_bf16:
+            from lfm3.packed_bf16 import pack_model
+
+            pack_model(self.model)
 
         tokenizer_path = resolve_tokenizer_path(
             model_id=self.model_id, local_dir=self.local_dir

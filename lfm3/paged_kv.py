@@ -11,6 +11,13 @@ class PagedKVCache:
     block_size: int
     sliding_window: Optional[int] = None
 
+    def gather(self, ids: torch.Tensor, offsets: torch.Tensor):
+        """Return dense keys and values in [batch, KV heads, tokens, dim] order."""
+        return (
+            self.k_blocks[ids, :, offsets, :].transpose(1, 2),
+            self.v_blocks[ids, :, offsets, :].transpose(1, 2),
+        )
+
     @classmethod
     def empty(
         cls,

@@ -11,28 +11,69 @@ except ImportError:  # pragma: no cover - CPU fallback
     triton = None
     tl = None
 
+HAS_GATHER = hasattr(tl, "gather")
+
 
 if triton is not None:
 
     @triton.jit
+    def _normalize(x, weight, N: tl.constexpr, EPS: tl.constexpr):
+        xf = x.to(tl.float32)
+        variance = tl.sum(xf * xf, axis=0) / N
+        unit = (xf * tl.rsqrt(variance + EPS)).to(x.dtype)
+        return unit * weight.to(x.dtype)
+
+    @triton.jit
     def _rms_norm_kernel(
-        X,
-        W,
-        Out,
-        N: tl.constexpr,
-        EPS: tl.constexpr,
-        BLOCK_N: tl.constexpr,
+        X, W, Out, N: tl.constexpr, EPS: tl.constexpr, BLOCK_N: tl.constexpr,
     ):
         row = tl.program_id(0)
         cols = tl.arange(0, BLOCK_N)
         mask = cols < N
         x = tl.load(X + row * N + cols, mask=mask, other=0.0)
-        x_f = x.to(tl.float32)
-        var = tl.sum(x_f * x_f, axis=0) / N
-        rstd = tl.rsqrt(var + EPS)
-        x_norm = (x_f * rstd).to(x.dtype)
-        w = tl.load(W + cols, mask=mask, other=0.0).to(x.dtype)
-        tl.store(Out + row * N + cols, x_norm * w, mask=mask)
+        w = tl.load(W + cols, mask=mask, other=0.0)
+        tl.store(Out + row * N + cols, _normalize(x, w, N, EPS), mask=mask)
+
+    @triton.jit
+    def _residual_norm_kernel(
+        X, Residual, PostWeight, PreWeight, Sum, Out,
+        N: tl.constexpr, EPS: tl.constexpr,
+    ):
+        col = tl.arange(0, N)
+        pos = tl.program_id(0) * N + col
+        x = tl.load(X + pos)
+        residual = tl.load(Residual + pos)
+        # Round the weighted norm and residual sum separately, just as eager does.
+        update = _normalize(x, tl.load(PostWeight + col), N, EPS).to(x.dtype)
+        total = (residual + update).to(x.dtype)
+        tl.store(Sum + pos, total)
+        if PreWeight is not None:
+            tl.store(Out + pos, _normalize(total, tl.load(PreWeight + col), N, EPS))
+
+    @triton.jit
+    def _qk_norm_rope_kernel(
+        QKV, QWeight, KWeight, Cos, Sin, Q, K,
+        H: tl.constexpr, G: tl.constexpr, D: tl.constexpr, EPS: tl.constexpr,
+    ):
+        # Each token row contains H query heads, G key heads and G values.
+        row = tl.program_id(0)
+        head = tl.program_id(1)
+        col = tl.arange(0, D)
+        x = tl.load(QKV + (row * (H + 2 * G) + head) * D + col)
+        if head < H:
+            weight = tl.load(QWeight + col)
+        else:
+            weight = tl.load(KWeight + col)
+        y = _normalize(x, weight, D, EPS).to(x.dtype).to(tl.float32)
+        partner = tl.gather(y, col ^ (D // 2), axis=0)
+        rotated = tl.where(col < D // 2, -partner, partner)
+        cos = tl.load(Cos + row * D + col).to(tl.float32)
+        sin = tl.load(Sin + row * D + col).to(tl.float32)
+        out = y * cos + rotated * sin
+        if head < H:
+            tl.store(Q + (row * H + head) * D + col, out)
+        else:
+            tl.store(K + (row * G + head - H) * D + col, out)
 
     @triton.jit
     def _swiglu_kernel(
@@ -112,6 +153,45 @@ def triton_rms_norm(x: torch.Tensor, weight: torch.Tensor, eps: float) -> torch.
     return out.reshape(orig_shape)
 
 
+def can_fuse_eager(x: torch.Tensor) -> bool:
+    """Both prefill and decode use contiguous rows for low-precision inference."""
+    return (
+        x.is_cuda
+        and x.dtype in (torch.bfloat16, torch.float16)
+        and triton is not None
+        and not torch.compiler.is_compiling()
+        and not torch.is_grad_enabled()
+        and x.is_contiguous()
+    )
+
+
+def triton_residual_norm(x, residual, post_weight, pre_weight, eps):
+    """Compute the residual stream and the normalized FFN input together."""
+    total = torch.empty_like(x)
+    out = torch.empty_like(x) if pre_weight is not None else None
+    width = x.shape[-1]
+    _residual_norm_kernel[(x.numel() // width,)](
+        x, residual, post_weight, pre_weight, total, out,
+        N=width, EPS=eps, enable_fp_fusion=False,
+    )
+    return total, out
+
+
+def triton_qk_norm_rope(qkv, q_weight, k_weight, cos, sin, heads, groups, eps):
+    """Normalize and rotate packed token rows. The value slice remains a view."""
+    batch, length, _ = qkv.shape
+    dim = q_weight.numel()
+    q = qkv.new_empty(batch, length, heads, dim)
+    k = qkv.new_empty(batch, length, groups, dim)
+    # Eager RoPE uses two FP32 multiplies followed by an add, without FMA.
+    _qk_norm_rope_kernel[(batch * length, heads + groups)](
+        qkv, q_weight, k_weight, cos, sin, q, k,
+        H=heads, G=groups, D=dim, EPS=eps, enable_fp_fusion=False,
+    )
+    v = qkv[..., (heads + groups) * dim:].view(batch, length, groups, dim)
+    return q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
+
+
 def triton_swiglu(gate_up: torch.Tensor) -> torch.Tensor:
     orig_shape = gate_up.shape
     H = orig_shape[-1] // 2
@@ -156,77 +236,3 @@ def triton_short_conv_decode(
         BLOCK_C=BLOCK_C,
     )
     return out.unsqueeze(1)
-
-
-if triton is not None:
-
-    @triton.jit
-    def _w8a16_gemv_kernel(
-        X,
-        QWeight,
-        Scales,
-        Out,
-        M,
-        N: tl.constexpr,
-        K: tl.constexpr,
-        GROUP_SIZE: tl.constexpr,
-        GROUPS_PER_ITER: tl.constexpr,
-        BLOCK_N: tl.constexpr,
-    ):
-        row = tl.program_id(0)
-        n_block = tl.program_id(1)
-        n_offs = n_block * BLOCK_N + tl.arange(0, BLOCK_N)
-        n_mask = n_offs < N
-
-        NUM_GROUPS: tl.constexpr = K // GROUP_SIZE
-        STEP_K: tl.constexpr = GROUP_SIZE * GROUPS_PER_ITER
-        k_offs = tl.arange(0, STEP_K)
-        g_sub = tl.arange(0, GROUPS_PER_ITER)
-        acc = tl.zeros((BLOCK_N,), dtype=tl.float32)
-
-        for g0 in range(0, NUM_GROUPS, GROUPS_PER_ITER):
-            s = tl.load(
-                Scales + n_offs[:, None] * NUM_GROUPS + (g0 + g_sub[None, :]),
-                mask=n_mask[:, None],
-                other=0.0,
-            ).to(tl.float32)
-            x_k = tl.load(X + row * K + g0 * GROUP_SIZE + k_offs).to(tl.float32)
-            qw = tl.load(
-                QWeight + n_offs[:, None] * K + g0 * GROUP_SIZE + k_offs[None, :],
-                mask=n_mask[:, None],
-                other=0,
-            ).to(tl.float32)
-            prod = tl.reshape(qw * x_k[None, :], (BLOCK_N, GROUPS_PER_ITER, GROUP_SIZE))
-            acc += tl.sum(s * tl.sum(prod, axis=2), axis=1)
-
-        tl.store(Out + row * N + n_offs, acc, mask=n_mask)
-
-
-def triton_w8a16_gemv(
-    x: torch.Tensor,
-    qweight: torch.Tensor,
-    scales: torch.Tensor,
-    group_size: int,
-) -> torch.Tensor:
-    M, K = x.shape
-    N = qweight.shape[0]
-    out = torch.empty((M, N), device=x.device, dtype=x.dtype)
-    num_groups = K // group_size
-    groups_per_iter = 4 if (group_size == 32 and num_groups % 4 == 0) else 1
-    BLOCK_N = 16 if N <= 2048 else 32
-    num_warps = 4 if N <= 2048 else 2
-    grid = (M, triton.cdiv(N, BLOCK_N))
-    _w8a16_gemv_kernel[grid](
-        x,
-        qweight,
-        scales,
-        out,
-        M,
-        N=N,
-        K=K,
-        GROUP_SIZE=group_size,
-        GROUPS_PER_ITER=groups_per_iter,
-        BLOCK_N=BLOCK_N,
-        num_warps=num_warps,
-    )
-    return out

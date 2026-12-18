@@ -1,14 +1,29 @@
-# Project status — updated November 23, 2026
+# Project status — updated December 17, 2026
 
-Latest: end-to-end LFM3-1.7B memory, decode, and executor optimization pass
-verified on RTX 4070 Laptop (8 GB). See [OPTIMIZATION_REPORT.md](../OPTIMIZATION_REPORT.md)
-for full before/after tables and parity-gate results.
+## December 17 — shared prompts and grouped attention
+
+- [Prefix caching](../benchmarks/hybrid_prefix/README.md) now restores private
+  convolution and sliding-window state alongside shared full-attention pages.
+  It is opt-in and assumes one trust domain per engine.
+- [Grouped decode and fused prefill](../benchmarks/grouped_decode/README.md)
+  raised end-to-end generation throughput by 9.8% at batch 128.
+
+## December 12 — execution ownership and attention reuse
+
+- [Execution boundaries](architecture.md#execution-boundaries) describe request
+  admission, cleanup, shared attention metadata and speculative rollback.
+- [GPU measurements](../benchmarks/README.md) cover the attention optimizations
+  and the subsequent executor refactor separately. The public engine API is unchanged.
+- All 251 tests passed across separate runs on Linux with an RTX 4070 Laptop GPU.
+  This includes real-model parity, concurrent load up to 32 requests, local
+  checkpoint checks, the optional bitsandbytes int4 smoke test and dependency
+  boundaries. See the [validation commands](../README.md#validate).
 
 ## November 23: LFM3-1.7B memory, decode & executor optimization
 
 - **Bounded sliding-window KV ring buffers** (`lfm3/paged_kv.py`, `lfm3/model.py`, `lfm3/attention.py`, `inference/executor.py`): 5 sliding-window attention layers allocate per-slot ring buffers (`window_size=256`) instead of full-context paged blocks, cutting weights + KV allocation from `3.917 GB` to `3.642 GB` (`-0.275 GB`).
 - **Default Triton paged decode for long contexts** (`lfm3/attention.py`): `LFM3_FUSED_PAGED_ATTENTION=1` is enabled by default for `max_seq_len >= 1024` (with precomputed RoPE/write indices in `Lfm3Model.forward`), boosting decode throughput at `16384` (`38.9 -> 51.7 tok/s`, `1.33x`) and `32768` (`30.5 -> 49.6 tok/s`, `1.63x`) while reducing `32768` total latency from `7.348s` to `6.544s`.
-- **Quantization** (`lfm3/quantization.py`): `int8` now skips `gate_proj` for precision parity, and `fp8` (`torch.float8_e4m3fn` + `torch._scaled_mm`) is supported on SM89+ CUDA.
+- **Quantization** (`lfm3/quantization.py`): `fp8` (`torch.float8_e4m3fn` + `torch._scaled_mm`) is supported on SM89+ CUDA.
 - **Executor, sampling & streaming fast-paths** (`inference/executor.py`, `inference/sampling/sampler.py`, `app/service.py`): pre-uploaded prompt tensors for zero-copy prefill slicing, GPU boolean repetition-penalty masks, top-k-first nucleus sampling, and O(N) tail-bounded streaming stop-sequence scanning.
 - **Rigorous Same-Config Benchmarks (`rigorous_benchmark.json`, `9c23667` → `d25090f`, 5 repeats, `torch.cuda.synchronize()`)**:
   - `BF16` eager `S1` (`mbt=256`): decode `24.1±1.6 → 38.4±5.3 tok/s` (`512`, `1.59x`), `29.5±0.9 → 41.6±8.9 tok/s` (`8K`, `1.41x`), `27.4±1.7 → 40.7±6.0 tok/s` (`32K`, `1.49x`); sync prefill also improved across all contexts.
@@ -17,7 +32,6 @@ for full before/after tables and parity-gate results.
   - Speculative decoding (`enable_speculative_decoding=True`): **200/200 (100%) bit-exact** vs plain BF16 (`quality_eval.json`), with workload-dependent speedup (**up to 1.13x** on chat `46.7±3.4 → 52.6±5.7 tok/s`; `0.96x` on repetitive JSON `62.0±1.7 → 59.7±3.3 tok/s`).
 - **Quality Evaluation (`quality_eval.json`, `eval_quality.py`, 200 held-out samples / 200 greedy prompts)**:
   - `BF16` (`none` / `none_speculative`): `PPL 42.52`, `90.0%` clean EOS, `98.75%` JSON valid, `86.25%` tool match.
-  - `int8` (`gs=32`): `PPL 42.53` (`KL 0.0036`), `70.0%` exact match, `91.0%` clean EOS, `98.75%` JSON valid, `86.25%` tool match (`2.70–2.74 GB` VRAM).
   - `fp8`: `PPL 42.60` (`KL 0.0532`), `49.0%` exact match, `89.5%` clean EOS, `97.50%` JSON valid, `85.00%` tool match (`2.35–2.54 GB` VRAM).
   - `int4_w4a16` (evaluated and subsequently removed): `PPL 44.76` (`KL 0.2686`), `26.5%` exact match, `80.5%` clean EOS, `57.50%` tool match (`1.82–1.89 GB` VRAM) — removed from supported modes due to quality degradation.
 - **Test Gate**: `RUN_REAL_ENGINE_TESTS=1 pytest -v` passes **231 tests** (5 opt-in skipped).
@@ -136,8 +150,8 @@ CPU-backed KV offload and persistent conversation sessions are not implemented.
 The proposed next stages are bounded physical storage for sliding-window layers,
 CPU backing for full-attention KV with GPU staging, and session ownership of both
 KV pages and convolution state. Extra RAM does not extend the model's configured
-262,144-token context limit. LFM3 prefix reuse stays disabled until convolution
-state snapshots can be restored with matching KV history.
+262,144-token context limit. The December 17 update adds in-memory prefix
+reuse with matching recurrent snapshots.
 
 No CPU-offload throughput, HTTP capacity, or vLLM comparison is claimed here.
 

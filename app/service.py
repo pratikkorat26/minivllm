@@ -72,6 +72,7 @@ class ChatCompletionService:
         self.runtime = runtime or Lfm3Runtime(
             model_id=str(_config_value(config, "model_id", DEFAULT_MODEL_ID)),
             quantization=str(_config_value(config, "quantization", "none")),
+            packed_bf16=bool(_config_value(config, "packed_bf16", False)),
             compile_model=bool(_config_value(config, "compile_model", False)),
             use_instruct_model=bool(_config_value(config, "use_instruct_model", True)),
             device=resolve_device(str(_config_value(config, "device", "auto"))),
@@ -106,6 +107,12 @@ class ChatCompletionService:
                 ),
                 enable_cudnn_attention=bool(
                     _config_value(config, "enable_cudnn_attention", False)
+                ),
+                enable_speculative_decoding=bool(
+                    _config_value(config, "enable_speculative_decoding", False)
+                ),
+                enable_decode_graph=bool(
+                    _config_value(config, "enable_decode_graph", False)
                 ),
                 enable_prefix_cache=bool(
                     _config_value(config, "enable_prefix_cache", False)

@@ -251,3 +251,21 @@ def test_event_loop_progresses_while_worker_executes():
             await engine.shutdown()
 
     asyncio.run(run())
+
+
+def test_decode_window_preserves_order_and_ignores_per_request_seeds():
+    from collections import deque
+
+    states = [
+        RequestState.from_prompt(
+            str(i), [1], SamplingConfig(temperature=temp, seed=i), 4, 999, 0
+        )
+        for i, temp in enumerate([0, 1, 0, 1, 0, 0])
+    ]
+    queue = deque(states)
+    selector = DecodeBatchSelector(max_batch_size=3, selection_window=4)
+    assert selector.select(queue) == [states[0], states[2]]
+    assert list(queue) == [states[1], states[3], states[4], states[5]]
+    assert selector.select(queue) == [states[1], states[3]]
+    assert selector.select(queue) == states[4:]
+    assert selector.select(queue) == []

@@ -1,0 +1,172 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "torch": "2.15.0+cu132",
+  "medians": {
+    "off": {
+      "ttft_ms": 752.2487830000273,
+      "total_ms": 1135.5119214999831,
+      "prefill_steps": 17.0
+    },
+    "on": {
+      "ttft_ms": 30.75899949999439,
+      "total_ms": 385.2568689999316,
+      "prefill_steps": 1.0
+    }
+  },
+  "samples": [
+    {
+      "station": 1,
+      "mode": "off",
+      "warmup": true,
+      "prompt_tokens": 4108,
+      "generated": 32,
+      "prefill_steps": 17,
+      "ttft_ms": 1515.7981319998726,
+      "total_ms": 2249.83218400007,
+      "hits": 0
+    },
+    {
+      "station": 1,
+      "mode": "on",
+      "warmup": true,
+      "prompt_tokens": 4108,
+      "generated": 32,
+      "prefill_steps": 17,
+      "ttft_ms": 712.8405519999887,
+      "total_ms": 1296.2568979999105,
+      "hits": 0
+    },
+    {
+      "station": 13,
+      "mode": "on",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 32,
+      "prefill_steps": 1,
+      "ttft_ms": 30.558715000097436,
+      "total_ms": 587.0878709999943,
+      "hits": 1
+    },
+    {
+      "station": 13,
+      "mode": "off",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 32,
+      "prefill_steps": 17,
+      "ttft_ms": 736.3946630000555,
+      "total_ms": 1336.8386919999011,
+      "hits": 0
+    },
+    {
+      "station": 52,
+      "mode": "off",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 32,
+      "prefill_steps": 17,
+      "ttft_ms": 758.85392400005,
+      "total_ms": 1354.1035540001758,
+      "hits": 0
+    },
+    {
+      "station": 52,
+      "mode": "on",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 32,
+      "prefill_steps": 1,
+      "ttft_ms": 31.54114400012986,
+      "total_ms": 581.5768490001574,
+      "hits": 2
+    },
+    {
+      "station": 91,
+      "mode": "on",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 21,
+      "prefill_steps": 1,
+      "ttft_ms": 30.95928399989134,
+      "total_ms": 384.14601899989975,
+      "hits": 3
+    },
+    {
+      "station": 91,
+      "mode": "off",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 21,
+      "prefill_steps": 17,
+      "ttft_ms": 758.4332689998519,
+      "total_ms": 1156.8786210000326,
+      "hits": 0
+    },
+    {
+      "station": 143,
+      "mode": "off",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 21,
+      "prefill_steps": 17,
+      "ttft_ms": 754.3802350000988,
+      "total_ms": 1114.1452219999337,
+      "hits": 0
+    },
+    {
+      "station": 143,
+      "mode": "on",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 21,
+      "prefill_steps": 1,
+      "ttft_ms": 33.341195000048174,
+      "total_ms": 386.00276700003633,
+      "hits": 4
+    },
+    {
+      "station": 188,
+      "mode": "on",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 7,
+      "prefill_steps": 1,
+      "ttft_ms": 30.137802000126612,
+      "total_ms": 136.7180400000052,
+      "hits": 5
+    },
+    {
+      "station": 188,
+      "mode": "off",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 7,
+      "prefill_steps": 17,
+      "ttft_ms": 750.1173309999558,
+      "total_ms": 868.5175959999469,
+      "hits": 0
+    },
+    {
+      "station": 235,
+      "mode": "off",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 21,
+      "prefill_steps": 17,
+      "ttft_ms": 738.8956470001631,
+      "total_ms": 1096.620927999993,
+      "hits": 0
+    },
+    {
+      "station": 235,
+      "mode": "on",
+      "warmup": false,
+      "prompt_tokens": 4108,
+      "generated": 21,
+      "prefill_steps": 1,
+      "ttft_ms": 29.766791999918496,
+      "total_ms": 384.5109709998269,
+      "hits": 6
+    }
+  ]
+}

@@ -167,8 +167,8 @@ class AsyncScheduler:
             decode_step_latency_ms=self.last_decode_step_latency_ms,
             prefix_cache_enabled=self.executor.capacity.prefix_cache_enabled,
             prefix_cache_entries=self.executor.capacity.prefix_cache_size,
-            prefix_cache_hits=self.executor.prefix_cache_hits,
-            prefix_cache_misses=self.executor.prefix_cache_misses,
+            prefix_cache_hits=self.executor.cache.prefix_cache_hits,
+            prefix_cache_misses=self.executor.cache.prefix_cache_misses,
         )
 
     def _ensure_task(self) -> None:
@@ -201,11 +201,7 @@ class AsyncScheduler:
                 # forward on a handful of tokens for one row.  Defer it while
                 # other prefill work exists so the next round can batch it.
                 chunk_len = self._head_prefill_length()
-                if (
-                    chunk_len is not None
-                    and remaining > 1
-                    and budget < chunk_len
-                ):
+                if chunk_len is not None and remaining > 1 and budget < chunk_len:
                     if not prefilled_tokens:
                         # Let prefill run first next round; otherwise decode
                         # could leave a too-small budget indefinitely.
@@ -329,10 +325,10 @@ class AsyncScheduler:
         return count, len(selected)
 
     async def _run_decode(self) -> int:
-        by_id = {o.request_id: o for o in self.decode if not o.result.done()}
-        candidates = deque(o.request for o in by_id.values())
-        selected = [by_id[str(r.request_id)] for r in self.selector.select(candidates)]
-        self.decode = deque(by_id[str(r.request_id)] for r in candidates)
+        self.decode = deque(o for o in self.decode if not o.result.done())
+        selected = self.selector.select(
+            self.decode, sampling=lambda o: o.request.sampling
+        )
         if not selected:
             return 0
         batch_tokens = len(selected)  # Every decode request contributes one token.
@@ -342,9 +338,10 @@ class AsyncScheduler:
         started = time.perf_counter()
         loop = asyncio.get_running_loop()
         decode = self.executor.decode
-        if self.config.decode_steps_per_round > 1 and (
-            self.decode or self.prefill or self.waiting
-        ):
+        if (
+            self.config.decode_steps_per_round > 1
+            or self.config.enable_speculative_decoding
+        ) and (self.decode or self.prefill or self.waiting):
             # Keep ordinary scheduling while cohorts are still forming. Chunks
             # only amortize host barriers for a single settled decode cohort.
             decode = partial(decode, max_steps=1)
@@ -389,31 +386,40 @@ class AsyncScheduler:
         self, online: ScheduledRequest, previous_count: int, *, defer: bool = False
     ) -> None:
         request = online.request
-        if online.stream and len(request.generated_ids) > previous_count:
-            if defer and self._overlap_stream_emission and request.status == "active":
-                self._pending_stream_tokens[online.request_id] = PendingStreamToken(
-                    online, len(request.generated_ids), request.generated_ids[-1]
-                )
-                return
-            text = self.executor.token_text(request)
+        if not online.stream or len(request.generated_ids) <= previous_count:
+            return
+        snapshot = PendingStreamToken(
+            online, len(request.generated_ids), request.generated_ids[-1]
+        )
+        if defer and self._overlap_stream_emission and request.status == "active":
+            self._pending_stream_tokens[online.request_id] = snapshot
+            return
+        error = self._deliver(snapshot, finished=request.status != "active")
+        if error is not None:
+            self._complete(online, StopReason.ERROR.value, error)
+
+    def _deliver(self, snapshot: PendingStreamToken, *, finished: bool) -> str | None:
+        """Publish text only. The worker may still own this request's pages."""
+        online = snapshot.online
+        try:
+            text = self.executor.token_text(
+                online.request, token_count=snapshot.token_count, finished=finished
+            )
             if text:
-                try:
-                    # Keep a slot for the terminal event, including when the
-                    # last generated token fills a slow consumer's queue.
-                    if online.events.qsize() >= online.events.maxsize - 1:
-                        raise asyncio.QueueFull
-                    online.events.put_nowait(
-                        StreamEvent(
-                            kind="text",
-                            text=text,
-                            token_id=request.generated_ids[-1],
-                            generated_token_count=len(request.generated_ids),
-                        )
+                # Keep a slot for the terminal event.
+                if online.events.qsize() >= online.events.maxsize - 1:
+                    return "stream consumer too slow"
+                online.events.put_nowait(
+                    StreamEvent(
+                        kind="text",
+                        text=text,
+                        token_id=snapshot.token_id,
+                        generated_token_count=snapshot.token_count,
                     )
-                except asyncio.QueueFull:
-                    self._complete(
-                        online, StopReason.ERROR.value, "stream consumer too slow"
-                    )
+                )
+        except Exception as exc:
+            return str(exc)
+        return None
 
     def _flush_stream_tokens(self, request_id: Optional[str] = None) -> None:
         """Emit immutable prefixes while the worker may append newer tokens.
@@ -431,26 +437,9 @@ class AsyncScheduler:
             online = snapshot.online
             if online.result.done():
                 continue
-            try:
-                text = self.executor.token_text(
-                    online.request, token_count=snapshot.token_count, finished=False
-                )
-                if not text:
-                    continue
-                if online.events.qsize() >= online.events.maxsize - 1:
-                    raise asyncio.QueueFull
-                online.events.put_nowait(
-                    StreamEvent(
-                        kind="text",
-                        text=text,
-                        token_id=snapshot.token_id,
-                        generated_token_count=snapshot.token_count,
-                    )
-                )
-            except asyncio.QueueFull:
-                self._stream_errors[online.request_id] = "stream consumer too slow"
-            except Exception as exc:
-                self._stream_errors[online.request_id] = str(exc)
+            error = self._deliver(snapshot, finished=False)
+            if error is not None:
+                self._stream_errors[online.request_id] = error
 
     def _complete(
         self,
@@ -471,7 +460,17 @@ class AsyncScheduler:
             self.executor.finish(request, reason, error)
         self.active.pop(online.request_id, None)
         self.known.pop(online.request_id, None)
-        result = self.executor.result(request)
+        try:
+            result = self.executor.result(request)
+        except Exception as exc:
+            # A tokenizer failure must not strand this future or its peers.
+            result = GenerateResult(
+                request_id=online.request_id,
+                text="",
+                token_ids=list(request.generated_ids),
+                stop_reason=StopReason.ERROR.value,
+                error_message=str(exc),
+            )
         if result.stop_reason == StopReason.CANCELLED.value:
             self.cancelled += 1
         elif request.status == "error" or result.error_message is not None:

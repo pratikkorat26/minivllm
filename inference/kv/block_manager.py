@@ -1,5 +1,8 @@
 from collections import deque
+from collections.abc import Callable
 from typing import Deque, Dict, List, Optional
+
+import torch
 
 from inference.types import RequestState
 
@@ -104,12 +107,20 @@ class KVBlockManager:
         must set ``request.prompt_cursor`` and ``request.live_kv_tokens`` to
         this value.
         """
-        if self._prefix_cache is None:
+        if self.attach_prefix(request, scope) is None:
             return 0
+        return len(request.block_table) * self.block_size
+
+    def attach_prefix(
+        self, request: RequestState, scope: str = "default"
+    ) -> PrefixCacheEntry | None:
+        """Attach shared pages and return the matching state before eviction."""
+        if self._prefix_cache is None:
+            return None
 
         entry = self._prefix_match(scope, request.prompt_token_ids)
         if entry is None:
-            return 0
+            return None
 
         # Only whole blocks can be reused safely.
         # Leave a private final page to recompute logits. Never write a shared
@@ -118,7 +129,7 @@ class KVBlockManager:
             min(len(entry.token_ids), len(request.prompt_token_ids) - 1)
         )
         if reusable_tokens <= 0:
-            return 0
+            return None
 
         reusable_blocks = reusable_tokens // self.block_size
         block_ids = list(entry.block_ids[:reusable_blocks])
@@ -127,16 +138,23 @@ class KVBlockManager:
         self._prefix_cache.acquire(entry)
 
         request.block_table = block_ids
-        return reusable_tokens
+        return entry
 
     def cache_prefix(
-        self, scope: str, token_ids: List[int], block_table: List[int]
+        self,
+        scope: str,
+        token_ids: List[int],
+        block_table: List[int],
+        *,
+        make_snapshot: Callable[[], tuple[torch.Tensor, ...]] | None = None,
     ) -> None:
-        """Cache a completed prompt prefix if prefix caching is enabled."""
+        """Publish only complete pages and state from the same token boundary."""
         if self._prefix_cache is None:
             return
 
         cacheable_tokens = self._align_to_blocks(len(token_ids))
+        if make_snapshot is not None and cacheable_tokens != len(token_ids):
+            raise ValueError("prefix snapshot must end on a page boundary")
         if cacheable_tokens <= 0:
             return
 
@@ -146,7 +164,7 @@ class KVBlockManager:
             return
 
         entry, evicted = self._prefix_cache.insert(
-            scope, token_ids[:cacheable_tokens], block_ids
+            scope, token_ids[:cacheable_tokens], block_ids, make_snapshot=make_snapshot
         )
         if entry is not None:
             # The cache now holds a reference to these blocks.

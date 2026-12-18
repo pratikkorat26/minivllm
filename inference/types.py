@@ -1,10 +1,13 @@
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Callable, List, Optional, Set, Union
+from typing import TYPE_CHECKING, Callable, List, Optional, Union
 
 import torch
 
 from .config import SamplingConfig
+
+if TYPE_CHECKING:
+    from .speculative import NGramIndex
 
 
 class RequestStatus(str, Enum):
@@ -73,8 +76,6 @@ class RequestState:
     max_new_tokens: int
     eos_token_id: Optional[int]
     generated_ids: List[int] = field(default_factory=list)
-    all_token_ids: List[int] = field(default_factory=list)
-    seen_token_ids: Set[int] = field(default_factory=set)
     current_input: Optional[torch.Tensor] = None
     block_table: List[int] = field(default_factory=list)
     prompt_cursor: int = 0
@@ -95,6 +96,46 @@ class RequestState:
     prefill_steps: int = 0
     decode_time_s: float = 0.0
     decode_steps: int = 0
+
+    # Transient execution state has exactly the lifetime of this admission.
+    prompt_tensor: torch.Tensor | None = field(default=None, repr=False)
+    penalty_mask: torch.Tensor | None = field(default=None, repr=False)
+    slot: int | None = None
+    draft_index: "NGramIndex | None" = field(default=None, repr=False)
+
+    @property
+    def remaining_tokens(self) -> int:
+        return self.max_new_tokens - len(self.generated_ids)
+
+    def start(self, cached_tokens: int, device: torch.device) -> None:
+        self.status = "active"
+        self.generated_ids = []
+        self.emitted_text = ""
+        self.streaming_text = None
+        self.prompt_cursor = self.live_kv_tokens = cached_tokens
+        self.stop_reason = self.error_message = None
+        self.first_token_at_s = self.last_token_at_s = self.finished_at_s = None
+        self.prefill_time_s = self.decode_time_s = 0.0
+        self.prefill_steps = self.decode_steps = 0
+        if self.sampling.seed is not None:
+            self.sampling_generator = torch.Generator(device=device).manual_seed(
+                int(self.sampling.seed)
+            )
+        self.prompt_tensor = torch.tensor(
+            self.prompt_token_ids, dtype=torch.long, device=device
+        ).unsqueeze(0)
+
+    def next_chunk(self, size: int) -> None:
+        self.current_input = self.prompt_tensor[
+            :, self.prompt_cursor : self.prompt_cursor + size
+        ]
+
+    def retire(self, reason: str, error: str | None, now: float) -> None:
+        self.status = reason if reason in ("error", "cancelled") else "finished"
+        self.stop_reason, self.error_message = reason, error
+        self.finished_at_s = now
+        self.current_input = self.prompt_tensor = self.penalty_mask = None
+        self.draft_index = self.sampling_generator = None
 
     @classmethod
     def from_prompt(

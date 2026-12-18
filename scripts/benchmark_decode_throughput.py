@@ -15,6 +15,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from lfm3.tokenizer import apply_chat_template
 from inference import EngineConfig, GenerateRequest, LLMEngine, SamplingConfig
+from lfm3 import QUANTIZATION_CHOICES
 from runtime import Lfm3Runtime, get_device, preferred_dtype
 
 
@@ -61,7 +62,7 @@ async def main() -> None:
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--runs", type=int, default=2)
     parser.add_argument(
-        "--quantization", choices=("none", "int8", "int4"), default="none"
+        "--quantization", choices=QUANTIZATION_CHOICES, default="none"
     )
     args = parser.parse_args()
 

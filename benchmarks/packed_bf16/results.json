@@ -1,0 +1,230 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "torch": "2.15.0+cu132",
+  "packing_s": 0.5200268880003023,
+  "dense_bytes": 3456106496,
+  "packed_bytes": 2597694548,
+  "samples": [
+    {
+      "rep": -1,
+      "name": "chat",
+      "mode": "packed",
+      "ms": 2347.4295360001634,
+      "tps": 76.66070995741957,
+      "tokens": 96
+    },
+    {
+      "rep": -1,
+      "name": "chat",
+      "mode": "dense",
+      "ms": 1616.5383770003245,
+      "tps": 61.00603062077416,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 0,
+      "name": "chat",
+      "mode": "dense",
+      "ms": 1613.3260569999948,
+      "tps": 61.36240158904654,
+      "tokens": 96
+    },
+    {
+      "rep": 0,
+      "name": "chat",
+      "mode": "packed",
+      "ms": 1244.6273390000897,
+      "tps": 80.3475245259209,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 0,
+      "name": "code",
+      "mode": "dense",
+      "ms": 1600.9969930000807,
+      "tps": 61.710601076586144,
+      "tokens": 96
+    },
+    {
+      "rep": 0,
+      "name": "code",
+      "mode": "packed",
+      "ms": 1258.5961680001674,
+      "tps": 79.78148211463657,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 0,
+      "name": "json",
+      "mode": "dense",
+      "ms": 1609.5302219996483,
+      "tps": 61.38780483050224,
+      "tokens": 96
+    },
+    {
+      "rep": 0,
+      "name": "json",
+      "mode": "packed",
+      "ms": 1255.2424250002332,
+      "tps": 79.90622185622757,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 1,
+      "name": "chat",
+      "mode": "packed",
+      "ms": 1256.609496999772,
+      "tps": 79.81198433764332,
+      "tokens": 96
+    },
+    {
+      "rep": 1,
+      "name": "chat",
+      "mode": "dense",
+      "ms": 1620.776740999645,
+      "tps": 61.320747720273495,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 1,
+      "name": "code",
+      "mode": "packed",
+      "ms": 1267.9926620003243,
+      "tps": 79.62116184137354,
+      "tokens": 96
+    },
+    {
+      "rep": 1,
+      "name": "code",
+      "mode": "dense",
+      "ms": 1616.0435749998214,
+      "tps": 61.45758363704454,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 1,
+      "name": "json",
+      "mode": "packed",
+      "ms": 1272.2715660001995,
+      "tps": 79.59853221788843,
+      "tokens": 96
+    },
+    {
+      "rep": 1,
+      "name": "json",
+      "mode": "dense",
+      "ms": 1614.730643999792,
+      "tps": 61.509626264181136,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 2,
+      "name": "chat",
+      "mode": "dense",
+      "ms": 1614.2068570002266,
+      "tps": 61.41854973237362,
+      "tokens": 96
+    },
+    {
+      "rep": 2,
+      "name": "chat",
+      "mode": "packed",
+      "ms": 1260.2822650001144,
+      "tps": 80.22902559373834,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 2,
+      "name": "code",
+      "mode": "dense",
+      "ms": 1596.7914770003517,
+      "tps": 61.62054837151212,
+      "tokens": 96
+    },
+    {
+      "rep": 2,
+      "name": "code",
+      "mode": "packed",
+      "ms": 1262.9628409999896,
+      "tps": 79.574356999091,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 2,
+      "name": "json",
+      "mode": "dense",
+      "ms": 1612.4452160001965,
+      "tps": 61.5476157571261,
+      "tokens": 96
+    },
+    {
+      "rep": 2,
+      "name": "json",
+      "mode": "packed",
+      "ms": 1248.9177069996913,
+      "tps": 80.25089118256345,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 3,
+      "name": "chat",
+      "mode": "packed",
+      "ms": 1238.9654869998594,
+      "tps": 80.46506592354027,
+      "tokens": 96
+    },
+    {
+      "rep": 3,
+      "name": "chat",
+      "mode": "dense",
+      "ms": 1584.36578599958,
+      "tps": 61.83175976493884,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 3,
+      "name": "code",
+      "mode": "packed",
+      "ms": 1256.9372059997477,
+      "tps": 79.89198657230061,
+      "tokens": 96
+    },
+    {
+      "rep": 3,
+      "name": "code",
+      "mode": "dense",
+      "ms": 1602.098732000286,
+      "tps": 61.77329658189795,
+      "tokens": 96,
+      "equal": true
+    },
+    {
+      "rep": 3,
+      "name": "json",
+      "mode": "packed",
+      "ms": 1260.193075999723,
+      "tps": 79.82892443023923,
+      "tokens": 96
+    },
+    {
+      "rep": 3,
+      "name": "json",
+      "mode": "dense",
+      "ms": 1624.4249930000478,
+      "tps": 61.52078718915601,
+      "tokens": 96,
+      "equal": true
+    }
+  ]
+}

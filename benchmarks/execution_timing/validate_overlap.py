@@ -74,7 +74,7 @@ async def main():
             )
             engine.config = engine.executor.config = engine.scheduler.config = config
             engine.scheduler._overlap_stream_emission = enabled
-            engine.executor._decode_metadata = None
+            engine.executor.cache.metadata = None
             rows = []
             for sampling in (greedy, SamplingConfig(seed=42)):
                 rows.extend(

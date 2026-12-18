@@ -5,6 +5,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 from typing import Optional, Tuple
 
+from lfm3 import kernels
+from lfm3.attention_batch import AttentionBatch, masked_attention
 from lfm3.kernels import triton as _triton, triton_rms_norm
 from lfm3.paged_kv import PagedKVCache
 from lfm3.paged_attention import can_use_paged_decode, paged_decode_attention
@@ -125,14 +127,6 @@ class GroupedQueryAttention(nn.Module):
 
         self.q_norm = RMSNorm(head_dim, eps=norm_eps)
         self.k_norm = RMSNorm(head_dim, eps=norm_eps)
-        if sliding_window is not None:
-            self.register_buffer(
-                "_ring_idx",
-                torch.arange(sliding_window, dtype=torch.long).view(1, 1, sliding_window),
-                persistent=False,
-            )
-        else:
-            self._ring_idx = None
 
     def _append_to_paged_cache(
         self,
@@ -159,88 +153,17 @@ class GroupedQueryAttention(nn.Module):
             v_new.transpose(1, 2).reshape(-1, groups, dim)
         )
 
-    def _append_to_sliding_ring(
-        self,
-        *,
-        k_new: torch.Tensor,
-        v_new: torch.Tensor,
-        kv_lens: torch.Tensor,
-        paged_kv_cache: PagedKVCache,
-        slots: torch.Tensor,
-    ) -> None:
-        """Write only the latest ``min(q_len, window)`` tokens into per-slot ring buffers."""
-        W = paged_kv_cache.sliding_window
-        q_len = k_new.shape[2]
-        if q_len == 1:
-            pos = kv_lens % W
-            paged_kv_cache.k_blocks[slots, :, pos, :] = k_new[:, :, 0, :]
-            paged_kv_cache.v_blocks[slots, :, pos, :] = v_new[:, :, 0, :]
-            return
-        write_len = min(q_len, W)
-        src_start = q_len - write_len
-        positions = (kv_lens[:, None] + torch.arange(src_start, q_len, device=k_new.device)) % W
-        paged_kv_cache.k_blocks[slots[:, None], :, positions, :] = (
-            k_new[:, :, src_start:, :].transpose(1, 2)
-        )
-        paged_kv_cache.v_blocks[slots[:, None], :, positions, :] = (
-            v_new[:, :, src_start:, :].transpose(1, 2)
-        )
-
     def _gather_batch_kv(
         self,
         *,
         block_tables: torch.Tensor,
         max_seq_len: int,
         paged_kv_cache: PagedKVCache,
-        key_positions: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
-        """Dense SDPA fallback: returns [batch, KV heads, tokens, dim]."""
-        if key_positions is None:
-            positions = torch.arange(max_seq_len, device=block_tables.device)
-            ids = block_tables[:, positions // paged_kv_cache.block_size]
-        else:
-            # A short row can extend past its valid keys; the mask excludes
-            # these lanes. Clamp the gather to the allocated table range.
-            positions = key_positions.clamp(max=max_seq_len - 1)
-            ids = block_tables.gather(1, positions // paged_kv_cache.block_size)
-        ids = ids.clamp_min(0)
-        offsets = positions % paged_kv_cache.block_size
-        keys = paged_kv_cache.k_blocks[ids, :, offsets, :].transpose(1, 2)
-        values = paged_kv_cache.v_blocks[ids, :, offsets, :].transpose(1, 2)
-        return keys, values
-
-    def _build_attn_mask(
-        self,
-        *,
-        q_len: int,
-        max_seq_len: int,
-        seq_lens: torch.Tensor,
-        kv_lens: torch.Tensor,
-        dtype: torch.dtype,
-        device: torch.device,
-        key_positions: Optional[torch.Tensor] = None,
-    ) -> torch.Tensor:
-        """Return an additive mask ``[B, 1, q_len, gathered_keys]``."""
-        batch_size = seq_lens.shape[0]
-        q_pos = kv_lens.unsqueeze(1) + torch.arange(
-            q_len, device=device, dtype=torch.long
-        ).unsqueeze(0)
-        if key_positions is None:
-            k_pos = torch.arange(max_seq_len, device=device).view(1, 1, -1)
-        else:
-            k_pos = key_positions.unsqueeze(1)
-        q_pos = q_pos.unsqueeze(-1)
-
-        blocked = k_pos > q_pos
-        if self.sliding_window is not None:
-            blocked = blocked | (k_pos < q_pos - self.sliding_window + 1)
-        blocked = blocked | (k_pos >= seq_lens.view(batch_size, 1, 1))
-
-        mask = torch.zeros(
-            (batch_size, q_len, k_pos.shape[-1]), device=device, dtype=dtype
-        )
-        mask = mask.masked_fill(blocked, float("-inf"))
-        return mask.unsqueeze(1)
+        positions = torch.arange(max_seq_len, device=block_tables.device)
+        size = paged_kv_cache.block_size
+        ids = block_tables[:, positions // size].clamp_min(0)
+        return paged_kv_cache.gather(ids, positions % size)
 
     def _apply_rope(
         self,
@@ -276,30 +199,41 @@ class GroupedQueryAttention(nn.Module):
         max_seq_len: Optional[int] = None,
         slots: Optional[torch.Tensor] = None,
         rope_cos_sin: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
-        write_indices: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
+        batch: Optional[AttentionBatch] = None,
     ) -> torch.Tensor:
         batch_size, q_len, _ = x.shape
 
-        # One GEMM for three independent projections of the same input.
-        q, k, v = self.qkv_proj(x).split(self.qkv_sizes, dim=-1)
-        q = q.view(batch_size, q_len, self.num_heads, self.head_dim).transpose(1, 2)
-        k = k.view(batch_size, q_len, self.num_kv_groups, self.head_dim).transpose(1, 2)
-        v = v.view(batch_size, q_len, self.num_kv_groups, self.head_dim).transpose(1, 2)
-
-        q = self.q_norm(q)
-        k = self.k_norm(k)
-
         if max_seq_len is None:
             max_seq_len = int(kv_lens.max().item()) + q_len
-        q, k = self._apply_rope(q, k, kv_lens, max_seq_len, x.dtype, rope_cos_sin=rope_cos_sin)
-
-        if paged_kv_cache.sliding_window is not None:
-            if slots is None:
-                slots = torch.arange(batch_size, device=x.device)
-            out = self._sliding_ring_attention(
-                q, k, v, kv_lens=kv_lens, paged_kv_cache=paged_kv_cache,
-                slots=slots, max_seq_len=max_seq_len,
+        packed = self.qkv_proj(x)
+        if (
+            kernels.HAS_GATHER
+            and self.head_dim == 128
+            and self.rope is not None
+            and rope_cos_sin is not None
+            and kernels.can_fuse_eager(packed)
+            and packed.dtype == x.dtype
+            and all(t.is_contiguous() and t.shape == (batch_size, 1, q_len, self.head_dim)
+                    for t in rope_cos_sin)
+        ):
+            q, k, v = kernels.triton_qk_norm_rope(
+                packed, self.q_norm.weight, self.k_norm.weight, *rope_cos_sin,
+                self.num_heads, self.num_kv_groups, self.q_norm.eps,
             )
+        else:
+            q, k, v = packed.split(self.qkv_sizes, dim=-1)
+            q = q.view(batch_size, q_len, self.num_heads, self.head_dim).transpose(1, 2)
+            k = k.view(batch_size, q_len, self.num_kv_groups, self.head_dim).transpose(1, 2)
+            v = v.view(batch_size, q_len, self.num_kv_groups, self.head_dim).transpose(1, 2)
+            q, k = self._apply_rope(
+                self.q_norm(q), self.k_norm(k), kv_lens, max_seq_len,
+                x.dtype, rope_cos_sin=rope_cos_sin,
+            )
+
+        if batch is None:
+            batch = AttentionBatch(kv_lens, q_len, block_tables, slots, max_seq_len)
+        if paged_kv_cache.sliding_window is not None:
+            out = batch.sliding_attention(q, k, v, paged_kv_cache, self.scale)
         else:
             self._append_to_paged_cache(
                 k_new=k,
@@ -307,7 +241,7 @@ class GroupedQueryAttention(nn.Module):
                 block_tables=block_tables,
                 kv_lens=kv_lens,
                 paged_kv_cache=paged_kv_cache,
-                write_indices=write_indices,
+                write_indices=batch.paged_writes(paged_kv_cache.block_size),
             )
 
             if (
@@ -337,7 +271,7 @@ class GroupedQueryAttention(nn.Module):
             else:
                 out = self._dense_attention(
                     q, block_tables, kv_lens, paged_kv_cache, max_seq_len,
-                    k_new=k, v_new=v,
+                    k_new=k, v_new=v, batch=batch,
                 )
 
         out = out.transpose(1, 2).reshape(
@@ -347,79 +281,10 @@ class GroupedQueryAttention(nn.Module):
         out = (out * gate).reshape(batch_size, q_len, -1)
         return self.o_proj(out)
 
-    def _sliding_ring_attention(
-        self,
-        q: torch.Tensor,
-        k: torch.Tensor,
-        v: torch.Tensor,
-        *,
-        kv_lens: torch.Tensor,
-        paged_kv_cache: PagedKVCache,
-        slots: torch.Tensor,
-        max_seq_len: int,
-    ) -> torch.Tensor:
-        """Attention over bounded per-slot sliding-window ring buffers."""
-        batch_size, _, q_len, _ = q.shape
-        W = paged_kv_cache.sliding_window
-        seq_lens = kv_lens + q_len
-
-        if q_len == 1:
-            self._append_to_sliding_ring(
-                k_new=k, v_new=v, kv_lens=kv_lens,
-                paged_kv_cache=paged_kv_cache, slots=slots,
-            )
-            k_ring = paged_kv_cache.k_blocks[slots]
-            v_ring = paged_kv_cache.v_blocks[slots]
-            if self._ring_idx is not None and self._ring_idx.shape[-1] == W and self._ring_idx.device == q.device:
-                ring_idx = self._ring_idx
-            else:
-                ring_idx = torch.arange(W, device=q.device).view(1, 1, W)
-            blocked = ring_idx >= seq_lens.view(batch_size, 1, 1)
-            mask = torch.zeros((batch_size, 1, 1, W), device=q.device, dtype=q.dtype)
-            mask = mask.masked_fill(blocked.unsqueeze(1), float("-inf"))
-            return F.scaled_dot_product_attention(
-                q, k_ring, v_ring, attn_mask=mask, dropout_p=0.0,
-                scale=self.scale, enable_gqa=True,
-            )
-
-        # Prefill (q_len > 1): read up to W-1 prior tokens before overwriting ring.
-        if max_seq_len > q_len:
-            prev_width = min(max_seq_len - q_len, W - 1)
-            prev_pos = kv_lens[:, None] - prev_width + torch.arange(prev_width, device=q.device)
-            ring_idx = prev_pos.clamp_min(0) % W
-            prev_k = paged_kv_cache.k_blocks[slots[:, None], :, ring_idx, :].transpose(1, 2)
-            prev_v = paged_kv_cache.v_blocks[slots[:, None], :, ring_idx, :].transpose(1, 2)
-            k_all = torch.cat([prev_k, k], dim=2)
-            v_all = torch.cat([prev_v, v], dim=2)
-            new_pos = kv_lens[:, None] + torch.arange(q_len, device=q.device)
-            k_pos = torch.cat([prev_pos, new_pos], dim=1).unsqueeze(1)
-        else:
-            k_all, v_all = k, v
-            k_pos = torch.arange(q_len, device=q.device).view(1, 1, q_len)
-
-        self._append_to_sliding_ring(
-            k_new=k, v_new=v, kv_lens=kv_lens,
-            paged_kv_cache=paged_kv_cache, slots=slots,
-        )
-
-        if max_seq_len == q_len and q_len <= W and q_len >= 64:
-            return F.scaled_dot_product_attention(
-                q, k_all, v_all, attn_mask=None, dropout_p=0.0,
-                is_causal=True, scale=self.scale, enable_gqa=True,
-            )
-
-        q_pos = (kv_lens.unsqueeze(1) + torch.arange(q_len, device=q.device).unsqueeze(0)).unsqueeze(-1)
-        blocked = (k_pos > q_pos) | (k_pos < q_pos - W + 1) | (k_pos < 0) | (k_pos >= seq_lens.view(batch_size, 1, 1))
-        mask = torch.zeros((batch_size, 1, q_len, k_all.shape[2]), device=q.device, dtype=q.dtype)
-        mask = mask.masked_fill(blocked.unsqueeze(1), float("-inf"))
-        return F.scaled_dot_product_attention(
-            q, k_all, v_all, attn_mask=mask, dropout_p=0.0,
-            scale=self.scale, enable_gqa=True,
-        )
-
     def _dense_attention(
         self, q, block_tables, kv_lens, paged_kv_cache, max_seq_len,
         *, k_new: Optional[torch.Tensor] = None, v_new: Optional[torch.Tensor] = None,
+        batch: AttentionBatch | None = None,
     ):
         """Portable prefill/decode fallback using dense gathered KV and SDPA."""
         batch_size, _, q_len, _ = q.shape
@@ -440,51 +305,22 @@ class GroupedQueryAttention(nn.Module):
                 max_seq_len=kv_len,
                 paged_kv_cache=paged_kv_cache,
             )
-            k_pref = k_pref.repeat_interleave(self.group_size, dim=1)
-            v_pref = v_pref.repeat_interleave(self.group_size, dim=1)
-            k_cur = k_new.repeat_interleave(self.group_size, dim=1)
-            v_cur = v_new.repeat_interleave(self.group_size, dim=1)
+            # FlashAttention supports GQA directly for both partitions.
+            # Keep the prefix compact even for many thousands of cached tokens.
             o1, lse1 = torch.ops.aten._scaled_dot_product_flash_attention(
                 q, k_pref, v_pref, dropout_p=0.0, is_causal=False, scale=self.scale
             )[:2]
             o2, lse2 = torch.ops.aten._scaled_dot_product_flash_attention(
-                q, k_cur, v_cur, dropout_p=0.0, is_causal=True, scale=self.scale
+                q, k_new, v_new, dropout_p=0.0, is_causal=True, scale=self.scale
             )[:2]
             m = torch.maximum(lse1, lse2)
             w1 = torch.exp(lse1 - m).unsqueeze(-1)
             w2 = torch.exp(lse2 - m).unsqueeze(-1)
             return ((o1.float() * w1 + o2.float() * w2) / (w1 + w2)).to(q.dtype)
 
-        seq_lens = kv_lens + q_len
-        key_positions = None
-        if self.sliding_window is not None and max_seq_len > self.sliding_window:
-            # Gather only the union of keys visible to this chunk. Each row
-            # starts at its own window, so ragged decode remains bounded too.
-            width = min(max_seq_len, self.sliding_window + q_len - 1)
-            starts = (kv_lens - self.sliding_window + 1).clamp_min(0)
-            key_positions = starts[:, None] + torch.arange(width, device=q.device)
-        k_cache, v_cache = self._gather_batch_kv(
-            block_tables=block_tables,
-            max_seq_len=max_seq_len,
-            paged_kv_cache=paged_kv_cache,
-            key_positions=key_positions,
+        if batch is None:
+            batch = AttentionBatch(kv_lens, q_len, block_tables, None, max_seq_len)
+        k_cache, v_cache, attn_mask = batch.dense_inputs(
+            paged_kv_cache, self.sliding_window, q.dtype
         )
-
-        attn_mask = self._build_attn_mask(
-            q_len=q_len,
-            max_seq_len=max_seq_len,
-            seq_lens=seq_lens,
-            kv_lens=kv_lens,
-            dtype=q.dtype,
-            device=q.device,
-            key_positions=key_positions,
-        )
-        return F.scaled_dot_product_attention(
-            q,
-            k_cache,
-            v_cache,
-            attn_mask=attn_mask,
-            dropout_p=0.0,
-            scale=self.scale,
-            enable_gqa=True,
-        )
+        return masked_attention(q, k_cache, v_cache, attn_mask, self.scale)

@@ -76,7 +76,7 @@ under `benchmarks/`, and study diagrams in `docs/`. No new serving framework.
 
 No mixed ragged batched prefill, fused paged attention, graph capture/replay,
 preemption/recompute, speculative decoding, distributed serving, or overlapping
-scheduler/GPU pipeline. Weight-only int8/int4 quantization was added after this
+scheduler/GPU pipeline. Weight-only int4 quantization was added after this
 audit and should not be confused with the pre-audit state.
 Conservative growth reservation sacrifices admission density to guarantee progress
 without adding a preemption subsystem. Fair alternating phase turns are simpler

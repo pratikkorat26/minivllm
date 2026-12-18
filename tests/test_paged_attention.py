@@ -245,3 +245,47 @@ def test_dense_split_prefill_matches_masked_attention(device):
     scores.masked_fill_((k_pos > q_pos)[:, None], float("-inf"))
     expected = scores.softmax(-1) @ values.repeat_interleave(2, dim=1)
     torch.testing.assert_close(actual, expected, atol=2e-5, rtol=2e-5)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_shared_ring_plan_matches_ragged_history_across_layers(device):
+    from lfm3.attention_batch import AttentionBatch
+
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+    torch.manual_seed(59)
+    window = 8
+    slots = torch.tensor([2, 0], device=device)
+    caches = [
+        PagedKVCache.empty_sliding(
+            max_slots=3, num_kv_groups=1, window_size=window, head_dim=4,
+            device=torch.device(device), dtype=torch.float32,
+        )
+        for _ in range(2)
+    ]
+    histories = [torch.randn(2, 2, 32, 4, device=device) for _ in caches]
+    lengths = torch.tensor([0, 2], device=device)
+    for cache, (keys, values) in zip(caches, histories):
+        cache.k_blocks.normal_()
+        cache.v_blocks.normal_()
+        cache.k_blocks[0, 0, :2] = keys[1, :2]
+        cache.v_blocks[0, 0, :2] = values[1, :2]
+
+    # Padded short decode, partial prefix, wraparound, then a chunk larger than W.
+    for length, bound in [(1, 4), (4, 7), (1, 8), (10, 18), (1, 32)]:
+        positions = lengths[:, None] + torch.arange(length, device=device)
+        batch = AttentionBatch(lengths, length, torch.empty(0, device=device), slots, bound)
+        for cache, (keys, values) in zip(caches, histories):
+            q = torch.randn(2, 2, length, 4, device=device)
+            rows = torch.arange(2, device=device)[:, None]
+            actual = batch.sliding_attention(
+                q, keys[rows, positions][:, None], values[rows, positions][:, None],
+                cache, 0.5,
+            )
+            distance = positions[:, :, None] - torch.arange(32, device=device)
+            visible = (distance >= 0) & (distance < window)
+            scores = (q @ keys[:, None].transpose(-1, -2)) * 0.5
+            probs = scores.masked_fill(~visible[:, None], -torch.inf).softmax(-1)
+            expected = probs @ values[:, None]
+            torch.testing.assert_close(actual, expected, atol=2e-6, rtol=2e-5)
+        lengths += length

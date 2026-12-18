@@ -5,12 +5,23 @@ from config.settings import RuntimeSettings, ServerSettings, parse_settings
 
 
 class RuntimeConfigTests(unittest.TestCase):
+    def test_speculative_decoding_is_opt_in(self):
+        env = {"LFM3_API_ENABLE_SPECULATIVE_DECODING": "true"}
+        self.assertFalse(RuntimeSettings().enable_speculative_decoding)
+        self.assertTrue(parse_settings([], env).runtime.enable_speculative_decoding)
+        settings = parse_settings(["--no-enable-speculative-decoding"], env)
+        self.assertFalse(settings.runtime.enable_speculative_decoding)
+
     def test_decode_steps_cli_overrides_environment(self):
         settings = parse_settings(
             argv=["--decode-steps-per-round", "8"],
             env={"LFM3_API_DECODE_STEPS_PER_ROUND": "2"},
         )
         self.assertEqual(settings.runtime.decode_steps_per_round, 8)
+
+    def test_unknown_quantization_rejected_from_environment(self):
+        with self.assertRaisesRegex(ValueError, "LFM3_API_QUANTIZATION"):
+            parse_settings(argv=[], env={"LFM3_API_QUANTIZATION": "unsupported"})
 
     def test_defaults_use_loopback_host(self):
         settings = parse_settings(argv=[], env={})
@@ -27,7 +38,7 @@ class RuntimeConfigTests(unittest.TestCase):
                 "LFM3_API_RELOAD": "yes",
                 "LFM3_API_LOG_LEVEL": "debug",
                 "LFM3_API_MODEL_ID": "LiquidAI/LFM3-1.7B",
-                "LFM3_API_QUANTIZATION": "int8",
+                "LFM3_API_QUANTIZATION": "fp8",
                 "LFM3_API_COMPILE_MODEL": "true",
                 "LFM3_API_USE_INSTRUCT_MODEL": "false",
                 "LFM3_API_DEVICE": "cpu",
@@ -59,7 +70,7 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertTrue(settings.server.reload)
         self.assertEqual(settings.server.log_level, "debug")
         self.assertEqual(settings.runtime.model_id, "LiquidAI/LFM3-1.7B")
-        self.assertEqual(settings.runtime.quantization, "int8")
+        self.assertEqual(settings.runtime.quantization, "fp8")
         self.assertTrue(settings.runtime.compile_model)
         self.assertFalse(settings.runtime.use_instruct_model)
         self.assertEqual(settings.runtime.device, "cpu")

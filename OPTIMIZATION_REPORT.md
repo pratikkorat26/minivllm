@@ -34,8 +34,6 @@
 |---|---:|---:|---:|---:|---:|---:|
 | `bf16` compiled (`S8`) | 512 | 5.074 ± 11.241* | 8,932.2 ± 5,069.5 | 53.2 ± 27.5 | 4.1* | 3.67 |
 | `bf16` compiled (`S8`) | 8192 | 23.030 ± 35.341* | 5,656.3 ± 5,007.7 | 50.0 ± 25.8 | 3.8* | 3.88 |
-| `int8` (`gs=32`) eager | 512 | 0.171 ± 0.007 | 3,035.4 ± 113.7 | 39.9 ± 4.7 | 33.6 | 2.70 |
-| `int8` (`gs=32`) eager | 8192 | 1.285 ± 0.044 | 6,092.3 ± 198.8 | 50.2 ± 2.2 | 46.9 | 2.74 |
 | `fp8` eager | 512 | 0.043 ± 0.001 | 12,230.1 ± 388.5 | 35.8 ± 6.4 | 30.0 | 2.35 |
 | `fp8` eager | 8192 | 0.887 ± 0.037 | 8,857.7 ± 346.4 | 36.8 ± 3.6 | 31.3 | 2.54 |
 | `int4_w4a16` eager | 512 | 0.180 ± 0.001 | 2,865.7 ± 11.2 | 39.4 ± 3.1 | 35.5 | 1.82 |
@@ -47,7 +45,7 @@
 
 *\*Notes*:
 - `bf16` compiled variance includes Inductor/CUDA-graph compilation on the first measured repeat (`min=4.1` / `3.8`).
-- `fp8`, `int8`, and `int4_w4a16` with `compile_model=True` timed out (`>360s`) in Inductor compilation and are recorded as `timeout` in `rigorous_benchmark.json`.
+- `fp8` and `int4_w4a16` with `compile_model=True` timed out (`>360s`) in Inductor compilation and are recorded as `timeout` in `rigorous_benchmark.json`.
 - Speculative decoding gains are workload-dependent (**up to 1.13x** on the measured chat prompt, **0.96x** on the measured JSON prompt).
 
 ---
@@ -60,11 +58,9 @@ Evaluated across `44,554` teacher-forced tokens (`200` samples) and `200` greedy
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `none` (BF16) | 3.7499 | 42.5162 | 0.0000 | 1.0000 | 200/200 (100.0%) | 180/200 (90.0%) | 98.75% | 86.25% |
 | `none_speculative` | 3.7499 | 42.5162 | 0.0000 | 1.0000 | **200/200 (100.0%)** | 180/200 (90.0%) | 98.75% | 86.25% |
-| `int8` (`gs=32`) | 3.7503 | 42.5337 | 0.0036 | 0.9738 | 140/200 (70.0%) | 182/200 (91.0%) | **98.75%** | **86.25%** |
 | `fp8` | 3.7518 | 42.5971 | 0.0532 | 0.9091 | 98/200 (49.0%) | 179/200 (89.5%) | 97.50% | 85.00% |
 | `int4_w4a16` | 3.8014 | 44.7644 | 0.2686 | 0.7903 | 53/200 (26.5%) | 161/200 (80.5%) | 100.00% | 57.50% |
 
 - **Automated Test Gate (`RUN_REAL_ENGINE_TESTS=1 pytest -v`)**: **234 passed, 5 skipped** (`tests/test_lfm3_parity_gate.py` + unit/regression/architecture suites).
 - **Speculative Decoding**: **200/200 (100%) bit-exact** with plain BF16 across all 200 prompts.
-- **Mixed-Precision `int8` (`gs=32`)**: Preserves function-calling tool match (`86.25%`) and JSON validity (`98.75%`) with negligible perplexity delta (`+0.0175`, KL `0.0036`) and `2.70–2.74 GB` VRAM (`6/6` bit-exact on `tests/test_lfm3_parity_gate.py` prompts).
 - **`int4_w4a16` (evaluated and removed)**: Cut VRAM to `1.82–1.89 GB` but showed clear quality degradation (`PPL 44.76`, `KL 0.2686`, `clean_eos 80.5%`, `func_tool_name_match 57.5%`), so it was removed from supported quantization modes.

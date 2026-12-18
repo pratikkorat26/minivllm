@@ -15,6 +15,27 @@ The public `LLMEngine` and `InferenceEngine` interfaces remain `generate`,
 Tests enforce import boundaries. The admission module remains a compatibility
 export; the scheduler directly checks the concurrency cap.
 
+## Execution boundaries
+
+Follow a request from `AsyncScheduler.submit` to `PagedModelExecutor.initialize`,
+then through `prefill_batch` and `decode`. All decoding paths converge at
+`_commit`. A row may contain multiple verified tokens. Only the prefix through
+the first EOS becomes visible to the caller.
+
+| Owner | State and lifetime | Rule for changes |
+|---|---|---|
+| [RequestState](../inference/types.py) | One admission, including the prompt tensor, RNG, penalty mask and draft index | Release transient tensors on retirement. Preserve generated IDs and timestamps for reporting. |
+| [ModelCache](../inference/kv/model_cache.py) | Persistent pages, recurrent slots and one cached batch | Reserve the full request before prefill. Invalidate metadata before recycling pages or slots. |
+| [AttentionBatch](../lfm3/attention_batch.py) | One model forward | Share addresses and masks across compatible layers. Each layer reads and writes its own K and V. |
+| [Batch sampler](../inference/sampling/batch.py) | One sampling call | Use the uploaded prompt to initialize penalties and preserve each seeded generator's draw order. |
+| [Speculative decoder](../inference/speculative.py) | One proposal and verification | Advance history only from committed tokens. Keep only verified inputs in recurrent state and the ring buffers. |
+| [Output formatting](../inference/output.py) | A captured prefix or final result | Only the event loop advances the text decoder. Never read beyond the captured count. |
+
+A failed admission returns partially acquired pages and slots. During a model
+call, the scheduler records cancellation and stream failures for later cleanup.
+The same delivery path handles immediate and deferred text. A tokenizer error
+resolves the affected request with an error and leaves other futures runnable.
+
 ## Scheduling
 
 ```mermaid
@@ -36,7 +57,7 @@ flowchart TD
 
 Each tick expires/cancels all known requests and admits FIFO while capacity permits.
 Decode selects the oldest request's sampling cohort, capped by batch size and
-`max_batch_tokens`. Sequence lengths may differ; every decode input is one token.
+`max_batch_tokens`. Sequence lengths may differ. Ordinary decode consumes one token per row.
 The default round executes one step; optional settled-cohort greedy chunks
 charge `eligible_requests * steps` against that same budget.
 Remaining budget serves one chunk from each queued prefill, in round-robin order.
@@ -51,7 +72,7 @@ padding or mixed prefill/decode forward is needed. Models advertise support
 through `supports_batched_prefill`.
 
 Admission reserves
-`ceil(min(context_limit, prompt_tokens + max_new_tokens - 1) / block_size)` pages,
+`ceil((min(context_limit, prompt_tokens + max_new_tokens) - 1) / block_size)` pages,
 accounting for prefix reuse. The final sampled token does not enter KV. Reservation
 is physical and guarantees progress, at the cost of unused pages and FIFO
 head-of-line blocking. No recomputation/preemption subsystem is required.
@@ -77,16 +98,24 @@ longest cached entry that is a prefix of the incoming prompt. LRU eviction occur
 on entry-count pressure and physical-page pressure. This bounded linear scan does
 not implement arbitrary radix-prefix splitting.
 
-LFM3's short-convolution layers keep recurrent state in a separate per-request
-slot, not in paged KV. The executor therefore sets
-`supports_prefix_cache = False` for LFM3 and rejects `enable_prefix_cache=True`.
-The generic cache and its ownership tests remain available for runtimes whose
-entire recurrent state lives in the KV pages.
+When `enable_prefix_cache=True`, LFM3 publishes a snapshot only at a whole-page
+boundary after an intermediate prefill chunk. Each entry owns references to
+full-attention pages and independent copies of all 13 convolution histories
+and five sliding K/V rings. One BF16 snapshot uses 312 KiB for convolution
+and 2.5 MiB for rings. At 64 entries this adds up to 179.5 MiB of live tensor
+payload plus metadata and transient copies. Eviction releases the snapshot
+and drops its page references. Requests already using those pages keep their
+own references and independent slot state.
 
-Exact hits must recompute logits for at least the last token. Reuse is capped at
-`floor(min(cached_tokens, prompt_tokens - 1) / block_size) * block_size`.
-The final page is private. Up to one page is recomputed to avoid mutating shared
-pages or adding copy-on-write machinery.
+Admission chooses the longest matching snapshot strictly shorter than the
+prompt. The engine copies that snapshot into a private slot and computes the
+suffix to obtain logits. An exact-length snapshot cannot rewind recurrent
+state by one page, so lookup falls back to an earlier checkpoint or a miss.
+The KV-only path for stateless models can instead truncate an exact hit by one
+page. Both paths keep all writable pages private.
+
+The server currently uses a single cache scope. Leave caching disabled across
+trust boundaries. A hit can reveal prefix membership through response timing.
 
 ## Execution
 
@@ -130,12 +159,25 @@ sampled decode IDs transfer to CPU once per batch or bounded greedy chunk. Inter
 skip vocabulary projection.
 
 CUDA BF16 and CPU FP32 are supported without Hopper-specific instructions. The
-optional `int8` path uses mixed-precision per-group symmetric `int8` (`group_size=32`,
-FP32 scales, Triton `W8A16` GEMV on CUDA) while keeping `gate_proj` and the tied
-`out_head` in BF16 for near-BF16 quality; `fp8` uses `torch.float8_e4m3fn`
-with `torch._scaled_mm` on SM89+ CUDA; and `int4` uses bitsandbytes NF4 (experimental).
+optional `fp8` path uses `torch.float8_e4m3fn`
+with `torch._scaled_mm` on SM89+ CUDA. The `int4` path uses bitsandbytes NF4 (experimental).
 
-Opt-in `torch.compile(mode="reduce-overhead")` owns CUDA graph capture/replay.
+For ordinary uncompiled CUDA BF16 execution, `enable_decode_graph` lets
+[DecodeGraph](../lfm3/decode_graph.py) capture the one-row, one-token forward.
+Each executor owns at most one graph. The first eligible step warms a side
+stream and returns real logits. The second records the operations and replays
+them once. Later steps update token, slot, length and page-table inputs on the
+worker stream before replay. The model writes the same persistent KV pages
+and convolution buffers it uses in eager execution. The sampler consumes
+graph-owned logits immediately and produces independent token IDs.
+
+The attention bound stays below 1,024 until the ordinary paged-attention
+threshold. True lengths still mask padded positions. A different bound or
+replacement RoPE buffers invalidates the graph. This can add latency at
+boundaries. Prefill, multi-token verification and batched execution bypass
+this path. No token IDs or model predictions are reused.
+
+When enabled, `torch.compile(mode="reduce-overhead")` owns graph capture/replay.
 The executor marks persistent KV and convolution buffers as static-address inputs
 and buckets decode batch/context sizes. RoPE buffers grow eagerly before compiled
 execution so graph-pool outputs cannot become persistent cache storage. RoPE
@@ -171,12 +213,13 @@ the worker returns, so a callback never reclaims pages used by a live forward.
 Final tokens and pending text flush before the terminal event. Pending text also
 flushes before a long prefill rather than waiting behind it.
 
-A single metadata cache entry covers the most recent compiled decode cohort.
-Request order, complete page mappings, padded shape, convolution slots and the
-expected next sequence lengths must match before reuse. Stable block tables and
-slot IDs stay on the device; active lengths increment on the worker's stream,
-while padded lengths remain zero. Any mismatch reconstructs the tensors. This
-removes synchronous metadata uploads from consecutive stable steps.
+The most recent eager or compiled decode cohort can reuse its device tensors.
+The cache matches request identities in order, padded shape, table width and
+the expected next lengths. Page mappings and slots stay fixed from reservation
+to release. Release invalidates the entry before any page or slot can be reused.
+Only active lengths increment on the worker stream. Padding stays at zero.
+A future implementation of preemption or page remapping must also invalidate
+this entry whenever it moves live pages.
 
 The LFM3 tokenizer optionally supplies a native incremental decoder. Each stream
 feeds only newly generated IDs, preserves UTF-8 tails, and tracks emitted
@@ -184,9 +227,31 @@ character count. Completion performs one full decode to flush an unfinished
 tail. Generic tokenizers and older tokenizers releases retain full-prefix
 decoding. This avoids repeated full-history decoding during long outputs.
 
+### Optional prompt lookup
+
+With `enable_speculative_decoding`, one settled greedy request without a
+repetition penalty can verify up to five proposed tokens alongside the
+current input. The index uses repeated trigrams and bigrams from committed
+history. When the suffix is wholly in the answer and its previous occurrence
+ends in the prompt, drafting requires four matching tokens to limit weak guesses.
+
+On rejection, the correction becomes the next input. For a verification of
+`n` inputs retaining `k`, the last `n` entries of each LFM3 convolution history
+hold all gated inputs from verification if `n <= 6`. The worker joins the old
+history after dropping its first `k` elements to the first `k` verified inputs.
+It restores only rejected ring positions and moves the KV cursor forward by
+`k`. Private full-attention writes beyond the cursor remain invisible. Longer
+drafts that exceed a history or ring, and models without this history layout,
+use full rollback and replay. Multi-position verification can resolve BF16
+near-ties differently from ordinary decoding.
+
+[Lifecycle tests](../tests/test_executor_lifecycle.py) force a rejection across
+two ring wraps, check readmission after failure and exercise scheduler and
+context bounds with both decode strategies.
+
 ### Optional exact greedy chunks
 
-`decode_steps_per_round` defaults to one. With compilation, greedy sampling and
+`decode_steps_per_round` defaults to one. With greedy sampling and
 repetition penalty 1, a larger value chains ordinary autoregressive GPU outputs
 before one sampled-ID transfer and host commit. Every next input is the actual
 preceding argmax; there is no draft model or token prediction shortcut. Host
@@ -242,6 +307,6 @@ include both phases and scheduling. See the dated [status](status.md) for the
 validated configuration and remaining work.
 
 Limits: one model/device/tenant, synchronous tokenization, Python bookkeeping,
-dense gather for short-context/prefill full attention, no prefix cache for LFM3,
+dense gather for short-context/prefill full attention, single-scope prefix caching,
 no preemption, and recorded BF16 reference differences. See
 [performance and validation](../benchmarks/README.md) and [optimization report](../OPTIMIZATION_REPORT.md).

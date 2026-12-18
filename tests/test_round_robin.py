@@ -152,13 +152,11 @@ class AsyncEngineTests(unittest.IsolatedAsyncioTestCase):
 
 
 class DecodePolicyTests(unittest.TestCase):
-    def test_selects_largest_compatible_cohort(self):
+    def test_selects_oldest_compatible_requests_up_to_limit(self):
         sampling = SamplingConfig(temperature=0, top_p=1, top_k=0, repetition_penalty=1)
         requests = [
             RequestState.from_prompt(str(i), [i], sampling, 1, 999, 0) for i in range(3)
         ]
-        for request in requests:
-            request.all_token_ids = [1]
         selected = DecodeBatchSelector(max_batch_size=2, selection_window=3).select(
             deque(requests)
         )

@@ -6,6 +6,7 @@ import copy
 import pytest
 import torch
 
+from inference import EngineConfig
 from inference.executor import PagedModelExecutor
 from lfm3.rope import RotaryEmbedding
 
@@ -68,6 +69,9 @@ def test_compiled_forward_prepares_rope_before_graph_step(monkeypatch):
         rope_sliding = Rope()
         rope_full = Rope()
 
+        def init_paged_kv_caches(self, **kwargs):
+            return []
+
         def __call__(self, inputs, **kwargs):
             calls.append(("forward", kwargs["max_seq_len"]))
             return torch.zeros(1, 1, 8)
@@ -77,11 +81,9 @@ def test_compiled_forward_prepares_rope_before_graph_step(monkeypatch):
         "cudagraph_mark_step_begin",
         lambda: calls.append(("step_boundary", None)),
     )
-    executor = PagedModelExecutor.__new__(PagedModelExecutor)
-    executor.runtime = SimpleNamespace(model=Model(), device=torch.device("cpu"))
-    executor.capacity = SimpleNamespace(block_size=16)
-    executor.conv_state_caches = None
-    executor.paged_kv_caches = []
+    executor = PagedModelExecutor(
+        SimpleNamespace(model=Model(), device=torch.device("cpu")), EngineConfig()
+    )
     request = SimpleNamespace(
         current_input=torch.tensor([[1]]),
         live_kv_tokens=2048,

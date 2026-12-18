@@ -52,6 +52,7 @@ class EngineConfig:
     max_prefix_cache_entries: int = 64
     enable_speculative_decoding: bool = False
     speculative_num_tokens: int = 5
+    enable_decode_graph: bool = False
 
     def __post_init__(self):
         for name in (

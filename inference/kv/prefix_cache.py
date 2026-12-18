@@ -1,7 +1,9 @@
-import hashlib
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
+
+import torch
 
 
 @dataclass
@@ -17,6 +19,10 @@ class PrefixCacheEntry:
     token_ids: Tuple[int, ...]
     block_ids: Tuple[int, ...]
     last_accessed: float = field(default_factory=time.perf_counter)
+    # Private copies of recurrent and ring buffers at exactly this boundary.
+    snapshot: tuple[torch.Tensor, ...] | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 class PrefixCache:
@@ -30,15 +36,7 @@ class PrefixCache:
 
     def __init__(self, max_entries: int = 64):
         self.max_entries = max(max_entries, 0)
-        self._entries: Dict[str, PrefixCacheEntry] = {}
-
-    def _hash(self, scope: str, token_ids: Tuple[int, ...]) -> str:
-        hasher = hashlib.sha256()
-        hasher.update(scope.encode("utf-8"))
-        hasher.update(b"\x00")
-        for token in token_ids:
-            hasher.update(token.to_bytes(4, byteorder="little", signed=False))
-        return hasher.hexdigest()
+        self._entries: dict[tuple[str, tuple[int, ...]], PrefixCacheEntry] = {}
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -68,6 +66,10 @@ class PrefixCache:
             entry_len = len(entry.token_ids)
             if entry_len > len(token_tuple):
                 continue
+            # A recurrent snapshot cannot be truncated by a page to obtain
+            # logits. Fall back to a shorter boundary on exact prompt matches.
+            if entry.snapshot is not None and entry_len == len(token_tuple):
+                continue
             if token_tuple[:entry_len] != entry.token_ids:
                 continue
             if entry_len > best_len:
@@ -80,7 +82,12 @@ class PrefixCache:
         return best_entry
 
     def insert(
-        self, scope: str, token_ids: List[int], block_ids: List[int]
+        self,
+        scope: str,
+        token_ids: List[int],
+        block_ids: List[int],
+        *,
+        make_snapshot: Callable[[], tuple[torch.Tensor, ...]] | None = None,
     ) -> Tuple[Optional[PrefixCacheEntry], List[PrefixCacheEntry]]:
         """Insert a prefix into the cache, evicting old entries if needed.
 
@@ -94,7 +101,7 @@ class PrefixCache:
 
         token_tuple = tuple(token_ids)
         block_tuple = tuple(block_ids)
-        key = self._hash(scope, token_tuple)
+        key = (scope, token_tuple)
 
         existing = self._entries.get(key)
         if existing is not None:
@@ -102,6 +109,9 @@ class PrefixCache:
             # No new ownership was created. Callers must not acquire again.
             return None, evicted
 
+        # Duplicate rows in a batch share one snapshot. Make it before
+        # evicting anything so a failed copy leaves the cache intact.
+        snapshot = make_snapshot() if make_snapshot is not None else None
         while len(self._entries) >= self.max_entries:
             victim = self.evict_lru()
             if victim is None:
@@ -116,6 +126,7 @@ class PrefixCache:
             scope=scope,
             token_ids=token_tuple,
             block_ids=block_tuple,
+            snapshot=snapshot,
         )
         self._entries[key] = entry
         return entry, evicted

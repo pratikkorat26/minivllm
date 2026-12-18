@@ -6,6 +6,78 @@ The runtime currently supports `LiquidAI/LFM3-1.7B` only. The original `engine.j
 and `attention.json` files predate the LFM3 migration and are retained in the
 **historical Gemma measurements** section below. They are not LFM3 results.
 
+See [packed BF16](packed_bf16/README.md) for single-request weight bandwidth measurements.
+
+See [CUDA Graph execution](decode_graph/README.md) for ordinary one-token decode.
+
+See [single-request decode](single_request/README.md) for greedy and speculative runs without prefix reuse.
+
+See [shared-document prefix caching](hybrid_prefix/README.md) and
+[grouped decode and fused prompt processing](grouped_decode/README.md) for the December 17 CUDA measurements.
+
+### Executor refactor (December 12, 2026)
+
+This [paired check](executor_refactor.json) isolates the executor refactor from
+the earlier attention changes below. Both engines shared the same loaded
+LFM3-1.7B model with separate caches. Each wave ran alone, with CUDA synchronized
+before and after generation. Each workload used two warmup pairs and six measured
+pairs, alternating which engine went first. Both versions used the same prompt
+per row. Seeded sampling used the default sampling parameters and seed 100 plus
+the row index. Greedy sampling used temperature 0 and repetition penalty 1.
+
+| Batch | Sampling | Original median output tok/s | Refactored median output tok/s |
+|---:|---|---:|---:|
+| 1 | Greedy | 53.55 | 53.82 |
+| 8 | Greedy | 324.65 | 322.20 |
+| 4 | Seeded | 173.78 | 174.95 |
+
+All 2,496 measured IDs, decoded strings and stop reasons matched. Median rates
+changed by less than 0.8% in either direction. These measurements support
+performance parity on this workload.
+
+### Shared attention metadata (December 12, 2026)
+
+Each forward builds one `AttentionBatch`. Layers reuse masks and page indices
+for the same cache layout while retaining their own K and V tensors. Short
+decode steps read only the potentially live part of the sliding window.
+The scheduler selects peers of the oldest request and stops at the batch limit.
+
+The [timing samples](attention_batch.json) compare commit `c5ff22b` with
+these changes on an RTX 4070 Laptop GPU, PyTorch 2.15.0+cu132, eager BF16.
+Each cell gives the median over ten runs. Batch 1 measures decode tokens/s.
+Batch 8 measures aggregate generated tokens/s including prefill and scheduling.
+TTFT is time to first token, averaged across requests within each run.
+
+| Batch | Prompt tokens | Original tok/s | Updated tok/s | Change | TTFT ms, original → updated |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 32 | 51.30 | 53.52 | +4.3% | 23.0 → 21.3 |
+| 1 | 512 | 48.76 | 53.14 | +9.0% | 56.1 → 57.9 |
+| 8 | 32 | 308.78 | 335.22 | +8.6% | 103.8 → 93.5 |
+| 8 | 512 | 194.98 | 206.18 | +5.7% | 416.7 → 411.2 |
+
+Run both versions in each order, with a fresh process per batch size.
+
+```bash
+for batch in 1 8; do
+  python benchmark_lfm3.py --batch-size "$batch" --contexts 32,512 \
+    --max-new-tokens 32 --warmup-runs 2 --repeats 5 --temperature 0 \
+    --output "results-$batch.json"
+done
+```
+
+The first five samples ran baseline first. The last five ran the candidate
+first. Results varied by round, with batch 8 averaging 8% slower in the
+second comparison. Treat these as local estimates. The 512-token single
+request also took 1.8 ms longer to emit its first token at the median.
+Peak allocation stayed within 1 MiB of baseline.
+
+A temporary benchmark copy logged each result's token IDs after timing.
+All 5,760 measured IDs matched across versions. Each digest covers the
+UTF-8 encoding of Python's default `json.dumps` of the list of token lists
+in round, repeat and request order, excluding warmups. The benchmark uses
+repetitive text. The separate real-model parity suite covers structured
+output, concurrent requests and chunked long prompts.
+
 ### Execution overlap (Linux, November 3, 2026)
 
 The [overlap report](overlap_optimization/README.md) contains the latest fully
@@ -176,20 +248,17 @@ decoding, batch size 1, `torch.cuda.memory_allocated()` after load:
 | Mode | Weights/model allocation | Short-prompt result |
 |---|---:|---|
 | BF16 | 3.22 GiB | `2+2 equals 4.` |
-| int8 | 1.87 GiB | identical token IDs |
 | int4 NF4 | 1.22 GiB | experimental; stop behavior changed |
 
 BF16 generation peaked at 3.32 GiB allocated including KV and live temporaries.
-The int8/int4 conversions transiently peak near the BF16 model size because the
+The int4 conversion transiently peaks near the BF16 model size because the
 BF16 checkpoint is loaded before replacement. These figures exclude the CUDA
 context, allocator reservation and other processes.
 
-int8 uses symmetric per-output-channel weights and PyTorch's
-`torch._weight_int8pack_mm` on CUDA when available. Embeddings and the tied output
-head remain BF16. On CPU, int8 dequantizes before the matmul. int4 uses
+Embeddings and the tied output head remain BF16. The int4 path uses
 bitsandbytes NF4 with double quantization and is marked experimental for a reason:
 on the arithmetic prompt above it emitted `</think>` and repeated the answer
-instead of stopping. Prefer int8 unless the extra ~0.65 GiB is essential.
+instead of stopping.
 
 ### Decode profiling and `torch.compile`
 
@@ -275,7 +344,7 @@ These isolate attention, exclude cache writes/projections, and compare against
 Tests cover ragged contexts, permuted pages, unused invalid page entries, sliding
 windows, graph replay with changed KV/metadata, and the independent dense result.
 Local real-checkpoint serial/batched/streaming/chunked tests also pass with paged
-decode enabled. Tiny-model Transformers reference and int8/int4 tests pass.
+decode enabled. Tiny-model Transformers reference and int4 tests pass.
 
 ```bash
 python scripts/benchmark_tps.py --concurrency 128 --decode-batch-size 128 \
@@ -389,7 +458,6 @@ python scripts/validate_reference.py --model-dir LFM3-1.7B --dtype bfloat16
 
 ```bash
 python scripts/benchmark_engine.py --output benchmarks/my_lfm3_engine.json
-python scripts/benchmark_engine.py --quantization int8 --output benchmarks/my_lfm3_int8.json
 python scripts/benchmark_tps.py --concurrency 128 --decode-batch-size 128 --compile
 python scripts/profile_decode.py --batch-size 128 --steps 16
 python scripts/benchmark_attention.py --output benchmarks/my_lfm3_attention.json

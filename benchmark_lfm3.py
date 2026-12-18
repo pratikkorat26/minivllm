@@ -479,6 +479,7 @@ async def run_benchmark(args: argparse.Namespace) -> Dict[str, Any]:
         use_instruct_model=False,
         device=device,
         quantization=args.quantization,
+        packed_bf16=args.packed_bf16,
         compile_model=args.compile_model,
     )
     if torch.cuda.is_available():
@@ -505,6 +506,7 @@ async def run_benchmark(args: argparse.Namespace) -> Dict[str, Any]:
         max_queue_size=max(128, batch_size * 2),
         enable_prefill_batching=args.enable_prefill_batching,
         enable_cudnn_attention=args.enable_cudnn_attention,
+        enable_decode_graph=args.enable_decode_graph,
         decode_steps_per_round=args.decode_steps_per_round,
     )
     if args.enable_speculative:
@@ -596,7 +598,9 @@ async def run_benchmark(args: argparse.Namespace) -> Dict[str, Any]:
             "dtype": str(runtime.dtype),
             "quantization": args.quantization,
             "compile_model": runtime.compile_model,
+            "packed_bf16": runtime.packed_bf16,
             "enable_cudnn_attention": config.enable_cudnn_attention,
+            "enable_decode_graph": config.enable_decode_graph,
             "enable_prefill_batching": config.enable_prefill_batching,
             "enable_speculative": bool(args.enable_speculative),
             "fused_paged_attention": bool(args.fused_paged_attention),
@@ -662,6 +666,10 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Benchmark MiniVLLM LFM3-1.7B")
     parser.add_argument("--model-id", default=DEFAULT_MODEL_ID)
     parser.add_argument(
+        "--packed-bf16", action="store_true",
+        help="Pack BF16 projections for single-token CUDA decode (uses about 2.42 GiB extra VRAM)",
+    )
+    parser.add_argument(
         "--quantization", choices=QUANTIZATION_CHOICES, default="none"
     )
     parser.add_argument(
@@ -684,6 +692,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--decode-steps-per-round", type=int, default=1)
     parser.add_argument("--compile-model", "--compile", dest="compile_model", action="store_true")
     parser.add_argument("--enable-cudnn-attention", "--cudnn-attention", dest="enable_cudnn_attention", action="store_true")
+    parser.add_argument("--enable-decode-graph", action="store_true")
     parser.add_argument("--enable-prefill-batching", action="store_true")
     parser.add_argument("--enable-speculative", action="store_true")
     parser.add_argument("--fused-paged-attention", action="store_true")

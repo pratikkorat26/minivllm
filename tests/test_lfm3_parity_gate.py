@@ -9,7 +9,6 @@ import sys
 import unittest
 from pathlib import Path
 
-import pytest
 import torch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]

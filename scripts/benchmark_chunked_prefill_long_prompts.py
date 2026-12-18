@@ -11,6 +11,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from inference import EngineConfig, GenerateRequest, LLMEngine, SamplingConfig
+from lfm3 import QUANTIZATION_CHOICES
 from runtime import Lfm3Runtime, get_device
 
 
@@ -170,7 +171,7 @@ async def main() -> None:
         "--benchmark-runs", type=int, default=3, help="Number of timed runs per case"
     )
     parser.add_argument(
-        "--quantization", choices=("none", "int8", "int4"), default="none"
+        "--quantization", choices=QUANTIZATION_CHOICES, default="none"
     )
     args = parser.parse_args()
 

@@ -11,6 +11,7 @@ if str(PROJECT_ROOT) not in sys.path:
 import torch
 from torch.profiler import ProfilerActivity, profile
 
+from lfm3 import QUANTIZATION_CHOICES
 from runtime import Lfm3Runtime, get_device
 
 
@@ -25,7 +26,7 @@ def main() -> None:
     parser.add_argument("--prompt-tokens", type=int, default=16)
     parser.add_argument("--block-size", type=int, default=16)
     parser.add_argument(
-        "--quantization", choices=("none", "int8", "int4"), default="none"
+        "--quantization", choices=QUANTIZATION_CHOICES, default="none"
     )
     parser.add_argument("--compile", action="store_true")
     parser.add_argument("--trace", type=Path)

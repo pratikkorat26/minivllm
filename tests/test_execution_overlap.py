@@ -92,22 +92,22 @@ def test_decode_metadata_reuse_invalidation_and_lengths(batch_size):
                 executor.initialize(request)
                 executor.prefill(request)
             executor.decode(requests)
-            first = executor._decode_metadata
+            first = executor.cache.metadata
             executor.decode(requests)
-            assert executor._decode_metadata is first
+            assert executor.cache.metadata is first
             padding = [0] * (len(first.lengths) - batch_size)
             assert first.lengths.tolist() == [2] * batch_size + padding
             executor.decode(list(reversed(requests)))
-            second = executor._decode_metadata
+            second = executor.cache.metadata
             assert second is not first
             assert second.lengths.tolist() == [3] * batch_size + padding
             # An unexpected length change must force reconstruction.
             requests[0].live_kv_tokens = 1
             runtime.model.strict_cache_check = False
             executor.decode(list(reversed(requests)))
-            assert executor._decode_metadata is not second
+            assert executor.cache.metadata is not second
             assert (
-                executor._decode_metadata.lengths.tolist()
+                executor.cache.metadata.lengths.tolist()
                 == [4] * (batch_size - 1) + [1] + padding
             )
         finally:
@@ -211,19 +211,19 @@ def test_rep_penalty_mask_and_prompt_tensor_lifecycle():
         )
         try:
             executor.initialize(request)
-            assert "life" in executor._prompt_tensors
+            assert request.prompt_tensor is not None
             assert request.current_input.tolist() == [[1, 2]]
             executor.prefill(request)
             assert request.current_input.tolist() == [[3, 4]]
             executor.prefill(request)
-            assert "life" not in executor._prompt_tensors
+            assert request.prompt_tensor is None
             executor.decode([request])
-            mask = executor._rep_penalty_masks["life"]
+            mask = request.penalty_mask
             for tok in (1, 2, 3, 4, 14):
                 assert mask[tok].item() is True
             executor.finish(request, "max_new_tokens")
-            assert "life" not in executor._prompt_tensors
-            assert "life" not in executor._rep_penalty_masks
+            assert request.prompt_tensor is None
+            assert request.penalty_mask is None
         finally:
             await engine.shutdown()
 

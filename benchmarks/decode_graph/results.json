@@ -1,0 +1,466 @@
+{
+  "gpu": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "torch": "2.15.0+cu132",
+  "summary": {
+    "first_capture": {
+      "equal": [
+        true
+      ],
+      "eager": {
+        "elapsed_ms": 1728.6562649996995,
+        "decode_ms": 17.5139726842453
+      },
+      "graph": {
+        "elapsed_ms": 1631.567018000169,
+        "decode_ms": 16.439940873681877
+      }
+    },
+    "chat": {
+      "equal": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "eager": {
+        "elapsed_ms": 1761.2289070000315,
+        "decode_ms": 17.849211021049136
+      },
+      "graph": {
+        "elapsed_ms": 1609.6891589997995,
+        "decode_ms": 16.22663317367417
+      }
+    },
+    "code": {
+      "equal": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "eager": {
+        "elapsed_ms": 1722.9000629999973,
+        "decode_ms": 17.45033992105355
+      },
+      "graph": {
+        "elapsed_ms": 1603.0618920001416,
+        "decode_ms": 16.263211021051625
+      }
+    },
+    "json": {
+      "equal": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "eager": {
+        "elapsed_ms": 1751.039862000198,
+        "decode_ms": 17.730982642136667
+      },
+      "graph": {
+        "elapsed_ms": 1606.6452914997171,
+        "decode_ms": 16.25345962104467
+      }
+    },
+    "sampled": {
+      "equal": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "eager": {
+        "elapsed_ms": 1885.3250249999292,
+        "decode_ms": 18.823333421060422
+      },
+      "graph": {
+        "elapsed_ms": 1630.958417499869,
+        "decode_ms": 16.428901189467645
+      }
+    },
+    "long_capture": {
+      "equal": [
+        true
+      ],
+      "eager": {
+        "elapsed_ms": 2243.666270000176,
+        "decode_ms": 18.328019797850853
+      },
+      "graph": {
+        "elapsed_ms": 2016.634151999824,
+        "decode_ms": 16.47210834040921
+      }
+    },
+    "long": {
+      "equal": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "eager": {
+        "elapsed_ms": 2122.9874784999083,
+        "decode_ms": 17.38997642104981
+      },
+      "graph": {
+        "elapsed_ms": 1983.3364129999609,
+        "decode_ms": 16.13098935790731
+      }
+    }
+  },
+  "samples": [
+    {
+      "prompt": "first_capture",
+      "rep": 0,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1728.6562649996995,
+      "decode_ms": 17.5139726842453
+    },
+    {
+      "prompt": "first_capture",
+      "rep": 0,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1631.567018000169,
+      "decode_ms": 16.439940873681877
+    },
+    {
+      "prompt": "chat",
+      "rep": 0,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1759.4117049998204,
+      "decode_ms": 17.814043157867626
+    },
+    {
+      "prompt": "chat",
+      "rep": 0,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1616.3913539999157,
+      "decode_ms": 16.222279715772235
+    },
+    {
+      "prompt": "chat",
+      "rep": 1,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1574.771931000214,
+      "decode_ms": 16.152069484192715
+    },
+    {
+      "prompt": "chat",
+      "rep": 1,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1798.885096000049,
+      "decode_ms": 18.22606035786138
+    },
+    {
+      "prompt": "chat",
+      "rep": 2,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1763.0461090002427,
+      "decode_ms": 17.884378884230642
+    },
+    {
+      "prompt": "chat",
+      "rep": 2,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1611.230501999671,
+      "decode_ms": 16.278427505260066
+    },
+    {
+      "prompt": "chat",
+      "rep": 3,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1608.1478159999278,
+      "decode_ms": 16.230986631576105
+    },
+    {
+      "prompt": "chat",
+      "rep": 3,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1740.670700999999,
+      "decode_ms": 17.66793408420486
+    },
+    {
+      "prompt": "code",
+      "rep": 0,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1719.056419000026,
+      "decode_ms": 17.394110578942147
+    },
+    {
+      "prompt": "code",
+      "rep": 0,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1603.446155000256,
+      "decode_ms": 16.28788593685194
+    },
+    {
+      "prompt": "code",
+      "rep": 1,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1602.677629000027,
+      "decode_ms": 16.238536105251306
+    },
+    {
+      "prompt": "code",
+      "rep": 1,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1733.8218959998812,
+      "decode_ms": 17.547357789436845
+    },
+    {
+      "prompt": "code",
+      "rep": 2,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1726.7437069999687,
+      "decode_ms": 17.506569263164955
+    },
+    {
+      "prompt": "code",
+      "rep": 2,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1599.4690520001313,
+      "decode_ms": 16.237376873653517
+    },
+    {
+      "prompt": "code",
+      "rep": 3,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1610.8909150002546,
+      "decode_ms": 16.304171642107242
+    },
+    {
+      "prompt": "code",
+      "rep": 3,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1694.233675000305,
+      "decode_ms": 17.237387968414527
+    },
+    {
+      "prompt": "json",
+      "rep": 0,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1678.845870999794,
+      "decode_ms": 17.128445115768525
+    },
+    {
+      "prompt": "json",
+      "rep": 0,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1603.2851869999831,
+      "decode_ms": 16.259757147355757
+    },
+    {
+      "prompt": "json",
+      "rep": 1,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1603.526865999811,
+      "decode_ms": 16.156644663150427
+    },
+    {
+      "prompt": "json",
+      "rep": 1,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 2219.393034999939,
+      "decode_ms": 22.26964433684292
+    },
+    {
+      "prompt": "json",
+      "rep": 2,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1749.8934540003575,
+      "decode_ms": 17.736846305285184
+    },
+    {
+      "prompt": "json",
+      "rep": 2,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1619.2732619997514,
+      "decode_ms": 16.247162094733586
+    },
+    {
+      "prompt": "json",
+      "rep": 3,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1609.7637169996233,
+      "decode_ms": 16.26211434739066
+    },
+    {
+      "prompt": "json",
+      "rep": 3,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1752.1862700000383,
+      "decode_ms": 17.725118978988146
+    },
+    {
+      "prompt": "sampled",
+      "rep": 0,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1982.050382000125,
+      "decode_ms": 18.630418726307223
+    },
+    {
+      "prompt": "sampled",
+      "rep": 0,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1637.1500309996918,
+      "decode_ms": 16.43850215790448
+    },
+    {
+      "prompt": "sampled",
+      "rep": 1,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1639.2542029998367,
+      "decode_ms": 16.467349263147252
+    },
+    {
+      "prompt": "sampled",
+      "rep": 1,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1775.0638849997813,
+      "decode_ms": 17.95433427369062
+    },
+    {
+      "prompt": "sampled",
+      "rep": 2,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1876.8070040000566,
+      "decode_ms": 19.01624811581362
+    },
+    {
+      "prompt": "sampled",
+      "rep": 2,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1624.7668040000462,
+      "decode_ms": 16.41930022103081
+    },
+    {
+      "prompt": "sampled",
+      "rep": 3,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1624.120911999853,
+      "decode_ms": 16.38810650526801
+    },
+    {
+      "prompt": "sampled",
+      "rep": 3,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 1893.8430459998017,
+      "decode_ms": 19.175931673683074
+    },
+    {
+      "prompt": "long_capture",
+      "rep": 0,
+      "mode": "eager",
+      "tokens": 95,
+      "elapsed_ms": 2243.666270000176,
+      "decode_ms": 18.328019797850853
+    },
+    {
+      "prompt": "long_capture",
+      "rep": 0,
+      "mode": "graph",
+      "tokens": 95,
+      "elapsed_ms": 2016.634151999824,
+      "decode_ms": 16.47210834040921
+    },
+    {
+      "prompt": "long",
+      "rep": 0,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 2130.727588999889,
+      "decode_ms": 17.404402189463564
+    },
+    {
+      "prompt": "long",
+      "rep": 0,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 2003.5298789998706,
+      "decode_ms": 16.19425927366664
+    },
+    {
+      "prompt": "long",
+      "rep": 1,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1977.7808909998384,
+      "decode_ms": 16.126548873695643
+    },
+    {
+      "prompt": "long",
+      "rep": 1,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 2078.4858949996305,
+      "decode_ms": 17.031012831572106
+    },
+    {
+      "prompt": "long",
+      "rep": 2,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 2115.2473679999275,
+      "decode_ms": 17.375550652636058
+    },
+    {
+      "prompt": "long",
+      "rep": 2,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1984.3631680000726,
+      "decode_ms": 16.135429842118977
+    },
+    {
+      "prompt": "long",
+      "rep": 3,
+      "mode": "graph",
+      "tokens": 96,
+      "elapsed_ms": 1982.3096579998492,
+      "decode_ms": 16.12482316843996
+    },
+    {
+      "prompt": "long",
+      "rep": 3,
+      "mode": "eager",
+      "tokens": 96,
+      "elapsed_ms": 2254.8469289999957,
+      "decode_ms": 18.72623645264244
+    }
+  ]
+}

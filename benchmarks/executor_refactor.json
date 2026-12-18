@@ -1,0 +1,90 @@
+{
+  "device": "RTX 4070 Laptop GPU",
+  "compute": "BF16 eager",
+  "torch": "2.15.0+cu132",
+  "baseline": "Shared attention metadata and scheduler selection before executor refactoring",
+  "metric": "Aggregate generated tokens per second, including prefill and scheduling",
+  "prompt": "Question {j}: Explain how the KV cache works in a transformer. Give a detailed answer.",
+  "max_new_tokens": 32,
+  "warmup_pairs": 2,
+  "measured_pairs": 6,
+  "order": "Alternating first engine per pair, starting with baseline",
+  "parity": "Exact token IDs, text and stop reasons checked for every pair",
+  "results": [
+    {
+      "batch": 1,
+      "seeded": false,
+      "matched_ids": 192,
+      "before": [
+        53.801961057663775,
+        54.52429069422048,
+        54.83896969268786,
+        53.08477449367664,
+        53.30188113701464,
+        50.991947957073
+      ],
+      "after": [
+        50.88767562882133,
+        53.41324355163815,
+        54.328372598839216,
+        54.920318452686665,
+        54.09308870503036,
+        53.5454936979979
+      ],
+      "medians": [
+        53.5519210973392,
+        53.81929120151413
+      ]
+    },
+    {
+      "batch": 8,
+      "seeded": false,
+      "matched_ids": 1536,
+      "before": [
+        318.91693377560915,
+        319.84014509470586,
+        322.8555634267779,
+        327.69352467204044,
+        326.4408135402254,
+        328.6887342605557
+      ],
+      "after": [
+        319.2042879499545,
+        320.4132213112638,
+        323.9898364237474,
+        327.7306481760904,
+        324.3574496027628,
+        319.5485322472783
+      ],
+      "medians": [
+        324.64818848350166,
+        322.2015288675056
+      ]
+    },
+    {
+      "batch": 4,
+      "seeded": true,
+      "matched_ids": 768,
+      "before": [
+        172.38358116244441,
+        175.6392250663405,
+        174.73574065503973,
+        171.67791873695847,
+        172.82039941755912,
+        174.73277761399748
+      ],
+      "after": [
+        171.9258624572366,
+        175.7130004227877,
+        167.1479471987963,
+        174.19607328196267,
+        178.20788523124023,
+        176.8366553086593
+      ],
+      "medians": [
+        173.77658851577831,
+        174.95453685237518
+      ]
+    }
+  ]
+}

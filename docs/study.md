@@ -72,12 +72,12 @@ bandwidth, and why average token latency can hide bursty S8 streaming.
 This excludes weights, RoPE, conv state, activations and PyTorch's reserve. The
 13 conv layers add `13 * 2,048 * 6 * 2 bytes ~= 312 KiB` of state per request.
 Page size 16 can waste 15 tail positions per private reservation. Reserving
-future growth adds unused capacity when requests stop early. Prefix caching is
-disabled for LFM3 because a KV-only reuse would not restore conv state.
+future growth adds unused capacity when requests stop early. LFM3 prefix caching
+requires restoring both convolution state and sliding rings at the same KV boundary.
 
 Trace references: cache (1), A attaches (2), B attaches (3), cache evicts (2), A
 finishes (1), B finishes (0 -> free-list). Evicting an entry does not necessarily
-free physical pages. Explain why exact prompt hits recompute a private final page.
+free physical pages. Explain why LFM3 needs a private suffix to recompute logits.
 
 ## Attention and precision
 
@@ -93,9 +93,8 @@ Explain why `.item()` and Python tests on CUDA tensors synchronize the host.
 The executor knows sequence bounds on CPU; sampled IDs require one transfer per
 batch or bounded greedy chunk. A long host wait in a copy can include preceding
 GPU computation rather than PCIe transfer time. The tiny FP32 LFM3 model matches the reference to about
-`1.27e-7`; real BF16 has one near-tie greedy mismatch on a raw prompt. Quantization
-adds another controlled approximation: int8 preserved the tested greedy output,
-while experimental int4 NF4 changed stop behavior. Investigate accumulation order,
+`1.27e-7`; real BF16 has one near-tie greedy mismatch on a raw prompt. Experimental
+int4 NF4 changed stop behavior. Investigate accumulation order,
 kernel choice and quantization before treating precision differences as harmless.
 
 ## Interpret the measurements

@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import torch
 from inference import EngineConfig, GenerateRequest, LLMEngine, SamplingConfig
+from lfm3 import QUANTIZATION_CHOICES
 from runtime import Lfm3Runtime, get_device
 
 
@@ -124,7 +125,7 @@ def main():
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--concurrency", type=int, nargs="+", default=[1, 2, 4, 8])
     parser.add_argument(
-        "--quantization", choices=("none", "int8", "int4"), default="none"
+        "--quantization", choices=QUANTIZATION_CHOICES, default="none"
     )
     args = parser.parse_args()
     if min(args.tokens, args.repeats, *args.concurrency) <= 0:

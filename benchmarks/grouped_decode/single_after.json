@@ -1,0 +1,322 @@
+{
+  "metadata": {
+    "model_id": "LiquidAI/LFM3-1.7B",
+    "device": "cuda",
+    "gpu_name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+    "total_vram_gb": 7.673,
+    "torch_version": "2.15.0+cu132",
+    "dtype": "torch.bfloat16",
+    "quantization": "none",
+    "compile_model": false,
+    "enable_cudnn_attention": false,
+    "enable_prefill_batching": false,
+    "enable_speculative": false,
+    "fused_paged_attention": false,
+    "sync_timing": false,
+    "prompt_type": "text",
+    "warmup_runs": 1,
+    "repeats": 3,
+    "batch_size": 1,
+    "max_kv_cache_tokens": 32768,
+    "max_batch_tokens": 256,
+    "decode_steps_per_round": 1,
+    "max_new_tokens": 32,
+    "temperature": 0.0,
+    "model_load_s": 13.853,
+    "weights_vram_gb": 3.222,
+    "weights_plus_kv_vram_gb": 3.641,
+    "peak_host_ram_gb": 7.098,
+    "gpu_telemetry_start": {
+      "sm_clock_mhz": 2460,
+      "mem_clock_mhz": 6001,
+      "temp_c": "59.88",
+      "power_w": 20.31,
+      "throttle_reasons": "0x0000000000000400",
+      "power_profile": "balanced"
+    },
+    "gpu_telemetry_end": {
+      "sm_clock_mhz": 2175,
+      "mem_clock_mhz": 8001,
+      "temp_c": "61.37",
+      "power_w": 39.13,
+      "throttle_reasons": "0x0000000000000400",
+      "power_profile": "balanced"
+    }
+  },
+  "results": [
+    {
+      "target_context_tokens": 128,
+      "prompt_tokens": 128,
+      "generated_tokens": 32,
+      "decode_steps": 31,
+      "prefill_steps": 1,
+      "stop_reason": "max_new_tokens",
+      "status": "ok",
+      "ttft_s": 0.02140659400000307,
+      "prefill_s": 0.010191019333338621,
+      "prefill_tok_per_s": 12602.59140688248,
+      "decode_s": 0.5383393429999993,
+      "decode_tok_per_s": 57.58587853701825,
+      "tpot_s": 0.01775122392473105,
+      "total_latency_s": 0.5717263146666672,
+      "peak_vram_allocated_gb": 3.657289981842041,
+      "peak_vram_reserved_gb": 3.673828125,
+      "host_ram_rss_gb": 1.5723686218261719,
+      "repeats": 3,
+      "stats": {
+        "ttft_s": {
+          "mean": 0.02140659400000307,
+          "stdev": 0.0006541490682204632,
+          "min": 0.02101907700000538,
+          "max": 0.02216185399998949
+        },
+        "prefill_s": {
+          "mean": 0.010191019333338621,
+          "stdev": 0.0007370067095833008,
+          "min": 0.00962519400002293,
+          "max": 0.01102444100001776
+        },
+        "prefill_tok_per_s": {
+          "mean": 12602.59140688248,
+          "stdev": 882.0529891930598,
+          "min": 11610.566014167413,
+          "max": 13298.433257521363
+        },
+        "decode_s": {
+          "mean": 0.5383393429999993,
+          "stdev": 0.00323163788655037,
+          "min": 0.5353055419998896,
+          "max": 0.5417378710000094
+        },
+        "decode_tok_per_s": {
+          "mean": 57.58587853701825,
+          "stdev": 0.3453458391218848,
+          "min": 57.22324699725389,
+          "max": 57.91085196724228
+        },
+        "tpot_s": {
+          "mean": 0.01775122392473105,
+          "stdev": 0.0001051360725831223,
+          "min": 0.017652682322580316,
+          "max": 0.017861901225807462
+        },
+        "total_latency_s": {
+          "mean": 0.5717263146666672,
+          "stdev": 0.0038633538519854717,
+          "min": 0.5682889299999943,
+          "max": 0.5759074840000267
+        },
+        "peak_vram_allocated_gb": {
+          "mean": 3.657289981842041,
+          "stdev": 0.0,
+          "min": 3.657289981842041,
+          "max": 3.657289981842041
+        }
+      },
+      "raw_runs": [
+        {
+          "target_context_tokens": 128,
+          "prompt_tokens": 128,
+          "generated_tokens": 32,
+          "decode_steps": 31,
+          "prefill_steps": 1,
+          "stop_reason": "max_new_tokens",
+          "status": "ok",
+          "ttft_s": 0.02101907700000538,
+          "prefill_s": 0.009923422999975173,
+          "prefill_tok_per_s": 12898.774948958664,
+          "decode_s": 0.5353055419998896,
+          "decode_tok_per_s": 57.91085196724228,
+          "tpot_s": 0.017652682322580316,
+          "total_latency_s": 0.5682889299999943,
+          "peak_vram_allocated_gb": 3.657289981842041,
+          "peak_vram_reserved_gb": 3.673828125,
+          "host_ram_rss_gb": 1.5723686218261719
+        },
+        {
+          "target_context_tokens": 128,
+          "prompt_tokens": 128,
+          "generated_tokens": 32,
+          "decode_steps": 31,
+          "prefill_steps": 1,
+          "stop_reason": "max_new_tokens",
+          "status": "ok",
+          "ttft_s": 0.02216185399998949,
+          "prefill_s": 0.01102444100001776,
+          "prefill_tok_per_s": 11610.566014167413,
+          "decode_s": 0.5417378710000094,
+          "decode_tok_per_s": 57.22324699725389,
+          "tpot_s": 0.017861901225807462,
+          "total_latency_s": 0.5759074840000267,
+          "peak_vram_allocated_gb": 3.657289981842041,
+          "peak_vram_reserved_gb": 3.673828125,
+          "host_ram_rss_gb": 1.5723724365234375
+        },
+        {
+          "target_context_tokens": 128,
+          "prompt_tokens": 128,
+          "generated_tokens": 32,
+          "decode_steps": 31,
+          "prefill_steps": 1,
+          "stop_reason": "max_new_tokens",
+          "status": "ok",
+          "ttft_s": 0.021038851000014347,
+          "prefill_s": 0.00962519400002293,
+          "prefill_tok_per_s": 13298.433257521363,
+          "decode_s": 0.5379746160000991,
+          "decode_tok_per_s": 57.6235366465586,
+          "tpot_s": 0.01773908822580537,
+          "total_latency_s": 0.5709825299999807,
+          "peak_vram_allocated_gb": 3.657289981842041,
+          "peak_vram_reserved_gb": 3.673828125,
+          "host_ram_rss_gb": 1.5723724365234375
+        }
+      ],
+      "gpu_telemetry": {
+        "sm_clock_mhz": 2010,
+        "mem_clock_mhz": 8001,
+        "temp_c": "60.44",
+        "power_w": 43.62,
+        "throttle_reasons": "0x0000000000000004",
+        "power_profile": "balanced"
+      }
+    },
+    {
+      "target_context_tokens": 4096,
+      "prompt_tokens": 3879,
+      "generated_tokens": 32,
+      "decode_steps": 31,
+      "prefill_steps": 16,
+      "stop_reason": "max_new_tokens",
+      "status": "ok",
+      "ttft_s": 0.7026780993333546,
+      "prefill_s": 0.6762678923333283,
+      "prefill_tok_per_s": 5738.732132321961,
+      "decode_s": 0.59591378266659,
+      "decode_tok_per_s": 52.02557224014887,
+      "tpot_s": 0.019635947161289732,
+      "total_latency_s": 1.311469188666668,
+      "peak_vram_allocated_gb": 3.67136287689209,
+      "peak_vram_reserved_gb": 3.697265625,
+      "host_ram_rss_gb": 1.6662368774414062,
+      "repeats": 3,
+      "stats": {
+        "ttft_s": {
+          "mean": 0.7026780993333546,
+          "stdev": 0.016082629861054548,
+          "min": 0.6903967850000186,
+          "max": 0.7208822540000028
+        },
+        "prefill_s": {
+          "mean": 0.6762678923333283,
+          "stdev": 0.0185329817156513,
+          "min": 0.6615176989999441,
+          "max": 0.6970703960000151
+        },
+        "prefill_tok_per_s": {
+          "mean": 5738.732132321961,
+          "stdev": 155.43008024144441,
+          "min": 5564.717741936521,
+          "max": 5863.788687534917
+        },
+        "decode_s": {
+          "mean": 0.59591378266659,
+          "stdev": 0.006901210227514824,
+          "min": 0.5909128409996924,
+          "max": 0.603787301000068
+        },
+        "decode_tok_per_s": {
+          "mean": 52.02557224014887,
+          "stdev": 0.5989300654951181,
+          "min": 51.34258363608165,
+          "max": 52.46120552661358
+        },
+        "tpot_s": {
+          "mean": 0.019635947161289732,
+          "stdev": 0.00024115053189829446,
+          "min": 0.01946618374193481,
+          "max": 0.019911980290322435
+        },
+        "total_latency_s": {
+          "mean": 1.311469188666668,
+          "stdev": 0.023282176951118075,
+          "min": 1.295892589999994,
+          "max": 1.3382334450000144
+        },
+        "peak_vram_allocated_gb": {
+          "mean": 3.67136287689209,
+          "stdev": 0.0,
+          "min": 3.67136287689209,
+          "max": 3.67136287689209
+        }
+      },
+      "raw_runs": [
+        {
+          "target_context_tokens": 4096,
+          "prompt_tokens": 3879,
+          "generated_tokens": 32,
+          "decode_steps": 31,
+          "prefill_steps": 16,
+          "stop_reason": "max_new_tokens",
+          "status": "ok",
+          "ttft_s": 0.7208822540000028,
+          "prefill_s": 0.6970703960000151,
+          "prefill_tok_per_s": 5564.717741936521,
+          "decode_s": 0.603787301000068,
+          "decode_tok_per_s": 51.34258363608165,
+          "tpot_s": 0.019911980290322435,
+          "total_latency_s": 1.3382334450000144,
+          "peak_vram_allocated_gb": 3.67136287689209,
+          "peak_vram_reserved_gb": 3.697265625,
+          "host_ram_rss_gb": 1.6662368774414062
+        },
+        {
+          "target_context_tokens": 4096,
+          "prompt_tokens": 3879,
+          "generated_tokens": 32,
+          "decode_steps": 31,
+          "prefill_steps": 16,
+          "stop_reason": "max_new_tokens",
+          "status": "ok",
+          "ttft_s": 0.6967552590000423,
+          "prefill_s": 0.6702155820000257,
+          "prefill_tok_per_s": 5787.689967494446,
+          "decode_s": 0.5909128409996924,
+          "decode_tok_per_s": 52.46120552661358,
+          "tpot_s": 0.01946618374193481,
+          "total_latency_s": 1.300281530999996,
+          "peak_vram_allocated_gb": 3.67136287689209,
+          "peak_vram_reserved_gb": 3.6953125,
+          "host_ram_rss_gb": 1.6665840148925781
+        },
+        {
+          "target_context_tokens": 4096,
+          "prompt_tokens": 3879,
+          "generated_tokens": 32,
+          "decode_steps": 31,
+          "prefill_steps": 16,
+          "stop_reason": "max_new_tokens",
+          "status": "ok",
+          "ttft_s": 0.6903967850000186,
+          "prefill_s": 0.6615176989999441,
+          "prefill_tok_per_s": 5863.788687534917,
+          "decode_s": 0.5930412060000094,
+          "decode_tok_per_s": 52.27292755775137,
+          "tpot_s": 0.019529677451611948,
+          "total_latency_s": 1.295892589999994,
+          "peak_vram_allocated_gb": 3.67136287689209,
+          "peak_vram_reserved_gb": 3.6953125,
+          "host_ram_rss_gb": 1.6665840148925781
+        }
+      ],
+      "gpu_telemetry": {
+        "sm_clock_mhz": 2325,
+        "mem_clock_mhz": 8001,
+        "temp_c": "61.48",
+        "power_w": 43.42,
+        "throttle_reasons": "0x0000000000000004",
+        "power_profile": "balanced"
+      }
+    }
+  ]
+}
